@@ -1,14 +1,14 @@
-//! Эталонная реализация полного перебора.
-//!
-//! Используется только для проверки оптимизированного индекса: любая будущая
-//! оптимизация обязана давать те же результаты на случайных наборах документов.
+//! Эталонные реализации полного перебора для проверки оптимизаций.
 
-use super::{score_idf, score_tf, sort_hits, Hit};
+use super::bm25f::{contribution, idf, normalized_tf, Bm25fParams, FIELD_COUNT};
+use super::{sort_hits, Hit, Index};
 use crate::document::{tokenize, Document};
 use std::collections::{BTreeMap, HashSet};
 
-/// Полный перебор всех документов с той же функцией ранжирования, что и индекс.
-pub fn brute_force_search(documents: &[Document], terms: &[String]) -> Vec<Hit> {
+/// Полный BM25F перебор по тем же документам и параметрам, что и индекс.
+pub fn bm25f_brute_force(index: &Index, documents: &[Document], terms: &[String]) -> Vec<Hit> {
+    let params: &Bm25fParams = index.params();
+    let averages = index.avg_field_len();
     let mut scores: BTreeMap<usize, f32> = BTreeMap::new();
     let mut seen = HashSet::new();
 
@@ -16,27 +16,31 @@ pub fn brute_force_search(documents: &[Document], terms: &[String]) -> Vec<Hit> 
         if !seen.insert(term.as_str()) {
             continue;
         }
+        let mut per_document: Vec<(usize, [u32; FIELD_COUNT])> = Vec::new();
         let mut document_frequency = 0usize;
-        let mut per_document: Vec<(usize, usize)> = Vec::new();
         for (doc_index, document) in documents.iter().enumerate() {
-            let count = document
-                .text_fields()
-                .iter()
-                .flat_map(|field| tokenize(field))
-                .filter(|token| token.as_str() == term.as_str())
-                .count();
-            if count > 0 {
+            let mut field_tf = [0u32; FIELD_COUNT];
+            for (field, text) in document.text_fields().iter().enumerate() {
+                field_tf[field] = tokenize(text)
+                    .iter()
+                    .filter(|token| token.as_str() == term.as_str())
+                    .count() as u32;
+            }
+            if field_tf.iter().sum::<u32>() > 0 {
                 document_frequency += 1;
-                per_document.push((doc_index, count));
+                per_document.push((doc_index, field_tf));
             }
         }
         if document_frequency == 0 {
             continue;
         }
-        let idf = score_idf(documents.len(), document_frequency);
-        for (doc_index, count) in per_document {
-            let tf = score_tf(count);
-            *scores.entry(doc_index).or_insert(0.0) += tf * idf;
+        let term_idf = idf(documents.len(), document_frequency);
+        for (doc_index, field_tf) in per_document {
+            let lengths = index
+                .doc_len(doc_index)
+                .expect("reference uses the same documents as the index");
+            let normalized = normalized_tf(field_tf, lengths, averages, params);
+            *scores.entry(doc_index).or_insert(0.0) += contribution(normalized, term_idf, params);
         }
     }
 

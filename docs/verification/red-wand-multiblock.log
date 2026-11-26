@@ -1,0 +1,36 @@
+   Compiling ear-search v0.1.0 (/Users/earflow/Downloads/ear-search)
+warning: method `skip_current_block` is never used
+  --> src/execution/wand.rs:39:8
+   |
+13 | impl<'a> Cursor<'a> {
+   | ------------------- method in this implementation
+...
+39 |     fn skip_current_block(&mut self) {
+   |        ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `ear-search` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.88s
+     Running tests/search_core.rs (target/debug/build/ear-search/02d072a6a6b2c992/out/search_core-02d072a6a6b2c992)
+
+running 1 test
+test wand_skips_to_later_blocks_with_higher_scores ... FAILED
+
+failures:
+
+---- wand_skips_to_later_blocks_with_higher_scores stdout ----
+
+thread 'wand_skips_to_later_blocks_with_higher_scores' (44639926) panicked at tests/search_core.rs:235:5:
+assertion `left == right` failed
+  left: 100
+ right: 228
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    wand_skips_to_later_blocks_with_higher_scores
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test search_core`

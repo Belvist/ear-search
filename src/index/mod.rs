@@ -1,41 +1,50 @@
-//! Инвертированный, позиционный и префиксный индексы.
+//! Инвертированный, позиционный, префиксный и field-aware индексы.
 //!
 //! Индекс детерминирован: одинаковые документы дают байт-в-байт одинаковый
-//! файл. Формат описан в `docs/ADR/ADR-0002-index-format.md`.
+//! файл. Формат `EARIDX03` описан в `docs/ADR/ADR-0002-index-format.md`.
 
 use crate::compression::{
     decode_delta_sorted, decode_uvarint, encode_delta_sorted, encode_uvarint, DecodeError,
 };
 use crate::document::{tokenize, Document};
-use std::cmp::Ordering;
+use crate::execution::topk::{select_top_k, HeapItem};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
+pub mod bm25f;
+pub mod numeric;
 pub mod reference;
 
-const MAGIC: &[u8; 8] = b"EARIDX02";
+use bm25f::{contribution, idf, normalized_tf, Bm25fParams, FIELD_COUNT};
+
+const MAGIC: &[u8; 8] = b"EARIDX03";
 const MAX_DOCS: usize = 1_000_000_000;
 const MAX_TERMS: usize = 50_000_000;
 const MAX_TERM_BYTES: usize = 4096;
 const MAX_POSITIONS: usize = 1_000_000;
+pub const BLOCK_SIZE: usize = 64;
 
-/// Позиция термина в документе (сквозной счётчик по всем текстовым полям).
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Постнг термина с вкладом в BM25F (верхняя оценка для Block-Max WAND).
+#[derive(Clone, Debug, PartialEq)]
 pub struct Posting {
     pub doc_index: u32,
     pub positions: Vec<u32>,
+    pub field_tf: [u32; FIELD_COUNT],
+    pub contribution: f32,
 }
 
-/// Инвертированный индекс с позициями.
-#[derive(Clone, Debug, Default)]
+/// Инвертированный индекс с позициями и раздельной статистикой полей.
+#[derive(Clone, Debug)]
 pub struct Index {
     postings: BTreeMap<String, Vec<Posting>>,
     doc_ids: Vec<u64>,
-    doc_len: Vec<u32>,
+    doc_len: Vec<[u32; FIELD_COUNT]>,
+    avg_field_len: [f64; FIELD_COUNT],
+    params: Bm25fParams,
     fingerprint: Option<u64>,
 }
 
-/// Результат поиска с оценкой по базовой функции (tf-idf на блоке 1).
+/// Результат поиска с оценкой BM25F.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
     pub doc_id: u64,
@@ -90,14 +99,17 @@ fn read_u64_le(data: &[u8], cursor: &mut usize) -> Result<u64, IndexError> {
     Ok(u64::from_le_bytes(array))
 }
 
-fn score_idf(document_count: usize, document_frequency: usize) -> f32 {
-    let n = document_count as f64;
-    let df = document_frequency as f64;
-    ((1.0 + (n - df + 0.5) / (df + 0.5)).ln()) as f32
+fn write_f32_le(value: f32, out: &mut Vec<u8>) {
+    out.extend_from_slice(&value.to_le_bytes());
 }
 
-fn score_tf(term_frequency: usize) -> f32 {
-    (1.0 + (term_frequency as f64).ln()) as f32
+fn read_f32_le(data: &[u8], cursor: &mut usize) -> Result<f32, IndexError> {
+    let end = cursor.checked_add(4).ok_or(IndexError::Truncated)?;
+    let bytes = data.get(*cursor..end).ok_or(IndexError::Truncated)?;
+    *cursor += 4;
+    let mut array = [0u8; 4];
+    array.copy_from_slice(bytes);
+    Ok(f32::from_le_bytes(array))
 }
 
 fn sort_hits(scores: BTreeMap<usize, f32>, doc_ids: &[u64]) -> Vec<Hit> {
@@ -110,11 +122,23 @@ fn sort_hits(scores: BTreeMap<usize, f32>, doc_ids: &[u64]) -> Vec<Hit> {
         .collect();
     hits.sort_by(|a, b| {
         b.score
-            .partial_cmp(&a.score)
-            .unwrap_or(Ordering::Equal)
+            .total_cmp(&a.score)
             .then_with(|| a.doc_id.cmp(&b.doc_id))
     });
     hits
+}
+
+impl Default for Index {
+    fn default() -> Self {
+        Self {
+            postings: BTreeMap::new(),
+            doc_ids: Vec::new(),
+            doc_len: Vec::new(),
+            avg_field_len: [1.0; FIELD_COUNT],
+            params: Bm25fParams::default(),
+            fingerprint: None,
+        }
+    }
 }
 
 impl Index {
@@ -124,15 +148,20 @@ impl Index {
             documents.len() <= MAX_DOCS && documents.len() <= u32::MAX as usize,
             "document count exceeds index format limits"
         );
+        let params = Bm25fParams::default();
         let mut postings: BTreeMap<String, Vec<Posting>> = BTreeMap::new();
         let mut doc_ids = Vec::with_capacity(documents.len());
-        let mut doc_len = Vec::with_capacity(documents.len());
+        let mut doc_len: Vec<[u32; FIELD_COUNT]> = Vec::with_capacity(documents.len());
+        let mut field_totals = [0u64; FIELD_COUNT];
 
         for (doc_index, document) in documents.iter().enumerate() {
-            let mut per_term: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+            let mut positions: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+            let mut term_fields: BTreeMap<String, [u32; FIELD_COUNT]> = BTreeMap::new();
+            let mut lengths = [0u32; FIELD_COUNT];
             let mut position = 0u32;
-            for field in document.text_fields() {
-                for token in tokenize(field) {
+
+            for (field, text) in document.text_fields().iter().enumerate() {
+                for token in tokenize(text) {
                     assert!(
                         token.len() <= MAX_TERM_BYTES,
                         "term exceeds {} bytes",
@@ -143,33 +172,70 @@ impl Index {
                         "document exceeds {} indexed tokens",
                         MAX_POSITIONS
                     );
-                    per_term.entry(token).or_default().push(position);
+                    positions.entry(token.clone()).or_default().push(position);
+                    term_fields.entry(token).or_default()[field] += 1;
+                    lengths[field] += 1;
                     position += 1;
                 }
             }
-            for (term, positions) in per_term {
+            for field in 0..FIELD_COUNT {
+                field_totals[field] += lengths[field] as u64;
+            }
+            for (term, term_positions) in positions {
+                let field_tf = term_fields[&term];
                 postings.entry(term).or_default().push(Posting {
                     doc_index: doc_index as u32,
-                    positions,
+                    positions: term_positions,
+                    field_tf,
+                    contribution: 0.0,
                 });
             }
             doc_ids.push(document.id);
-            doc_len.push(position);
+            doc_len.push(lengths);
         }
 
         assert!(
             postings.len() <= MAX_TERMS,
             "term count exceeds index format limits"
         );
-        Self {
+        let count = documents.len().max(1) as f64;
+        let avg_field_len = field_totals.map(|total| (total as f64 / count).max(1e-9));
+        let mut index = Self {
             postings,
             doc_ids,
             doc_len,
+            avg_field_len,
+            params,
             fingerprint: Some(crate::document::documents_fingerprint(documents)),
+        };
+        index.recompute_contributions();
+        index
+    }
+
+    fn recompute_contributions(&mut self) {
+        let n = self.doc_ids.len();
+        for list in self.postings.values_mut() {
+            let term_idf = idf(n, list.len());
+            for posting in list.iter_mut() {
+                let normalized = normalized_tf(
+                    posting.field_tf,
+                    self.doc_len[posting.doc_index as usize],
+                    self.avg_field_len,
+                    &self.params,
+                );
+                posting.contribution = contribution(normalized, term_idf, &self.params);
+            }
         }
     }
 
-    /// Отпечаток набора документов, сохранённый в snapshot.
+    pub fn params(&self) -> &Bm25fParams {
+        &self.params
+    }
+
+    pub fn avg_field_len(&self) -> [f64; FIELD_COUNT] {
+        self.avg_field_len
+    }
+
     pub fn fingerprint(&self) -> Option<u64> {
         self.fingerprint
     }
@@ -186,12 +252,20 @@ impl Index {
         self.doc_ids.len()
     }
 
-    pub fn doc_len(&self, doc_index: usize) -> Option<u32> {
+    pub fn doc_len(&self, doc_index: usize) -> Option<[u32; FIELD_COUNT]> {
         self.doc_len.get(doc_index).copied()
     }
 
-    /// Ищет по уже токенизированным терминам. Повторы в запросе игнорируются.
+    pub fn term_df(&self, term: &str) -> usize {
+        self.postings.get(term).map(Vec::len).unwrap_or(0)
+    }
+
+    /// Полный BM25F поиск (эталон для оптимизированных путей).
     pub fn search(&self, terms: &[String]) -> Vec<Hit> {
+        self.search_bm25f(terms)
+    }
+
+    pub fn search_bm25f(&self, terms: &[String]) -> Vec<Hit> {
         let mut scores: BTreeMap<usize, f32> = BTreeMap::new();
         let mut seen = HashSet::new();
         for term in terms {
@@ -201,13 +275,63 @@ impl Index {
             let Some(list) = self.postings.get(term) else {
                 continue;
             };
-            let idf = score_idf(self.doc_ids.len(), list.len());
             for posting in list {
-                let tf = score_tf(posting.positions.len());
-                *scores.entry(posting.doc_index as usize).or_insert(0.0) += tf * idf;
+                *scores.entry(posting.doc_index as usize).or_insert(0.0) += posting.contribution;
             }
         }
         sort_hits(scores, &self.doc_ids)
+    }
+
+    /// Top-K через бинарную кучу: без полной сортировки кандидатов.
+    pub fn search_top_k(&self, terms: &[String], k: usize) -> Vec<Hit> {
+        let scores = self.scores_for_terms(terms);
+        select_top_k(
+            scores.into_iter().map(|(doc_index, score)| HeapItem {
+                doc_index,
+                doc_id: self.doc_ids[doc_index],
+                score,
+            }),
+            k,
+        )
+        .into_iter()
+        .map(|item| Hit {
+            doc_id: item.doc_id,
+            score: item.score,
+        })
+        .collect()
+    }
+
+    fn scores_for_terms(&self, terms: &[String]) -> BTreeMap<usize, f32> {
+        let mut scores: BTreeMap<usize, f32> = BTreeMap::new();
+        let mut seen = HashSet::new();
+        for term in terms {
+            if !seen.insert(term.as_str()) {
+                continue;
+            }
+            let Some(list) = self.postings.get(term) else {
+                continue;
+            };
+            for posting in list {
+                *scores.entry(posting.doc_index as usize).or_insert(0.0) += posting.contribution;
+            }
+        }
+        scores
+    }
+
+    /// Верхняя оценка блока для Block-Max WAND.
+    pub fn block_max(&self, term: &str, block_index: usize) -> Option<f32> {
+        let list = self.postings.get(term)?;
+        let start = block_index * BLOCK_SIZE;
+        if start >= list.len() {
+            return None;
+        }
+        let end = (start + BLOCK_SIZE).min(list.len());
+        Some(
+            list[start..end]
+                .iter()
+                .map(|posting| posting.contribution)
+                .fold(f32::NEG_INFINITY, f32::max),
+        )
     }
 
     /// Все термины с заданным префиксом (лексикографический обход B-дерева).
@@ -219,7 +343,17 @@ impl Index {
             .collect()
     }
 
-    /// Сериализует индекс в собственный бинарный формат.
+    /// Префиксы с жёстким лимитом: не материализует весь список терминов.
+    pub fn terms_with_prefix_limited(&self, prefix: &str, limit: usize) -> Vec<&str> {
+        self.postings
+            .range(prefix.to_string()..)
+            .take_while(|(term, _)| term.starts_with(prefix))
+            .take(limit)
+            .map(|(term, _)| term.as_str())
+            .collect()
+    }
+
+    /// Сериализует индекс в собственный бинарный формат `EARIDX03`.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::new();
         out.extend_from_slice(MAGIC);
@@ -230,8 +364,10 @@ impl Index {
         for id in &self.doc_ids {
             encode_uvarint(*id, &mut out);
         }
-        for len in &self.doc_len {
-            encode_uvarint(*len as u64, &mut out);
+        for lengths in &self.doc_len {
+            for len in lengths {
+                encode_uvarint(*len as u64, &mut out);
+            }
         }
 
         for (term, postings) in &self.postings {
@@ -246,6 +382,10 @@ impl Index {
                 encode_uvarint(posting.positions.len() as u64, &mut out);
                 let positions: Vec<u64> = posting.positions.iter().map(|p| *p as u64).collect();
                 encode_delta_sorted(&positions, &mut out);
+                for tf in posting.field_tf {
+                    encode_uvarint(tf as u64, &mut out);
+                }
+                write_f32_le(posting.contribution, &mut out);
             }
         }
         out
@@ -271,26 +411,35 @@ impl Index {
         }
         let doc_count = doc_count_u64 as usize;
         let term_count = term_count_u64 as usize;
-        // Каждый документ и термин занимают как минимум один байт. Отсекаем
-        // нереалистичные счётчики до выделения памяти, иначе 24-байтовый файл
-        // резервировал бы гигабайты адресного пространства.
         if doc_count > data.len() || term_count > data.len() {
             return Err(IndexError::LimitExceeded);
         }
 
         let mut doc_ids = Vec::new();
         for _ in 0..doc_count {
-            let id = decode_uvarint(data, &mut cursor)?;
-            doc_ids.push(id);
+            doc_ids.push(decode_uvarint(data, &mut cursor)?);
         }
         let mut doc_len = Vec::new();
         for _ in 0..doc_count {
-            let len = decode_uvarint(data, &mut cursor)?;
-            if len > u32::MAX as u64 || len > MAX_POSITIONS as u64 {
-                return Err(IndexError::LimitExceeded);
+            let mut lengths = [0u32; FIELD_COUNT];
+            for length in &mut lengths {
+                let len = decode_uvarint(data, &mut cursor)?;
+                if len > u32::MAX as u64 || len > MAX_POSITIONS as u64 {
+                    return Err(IndexError::LimitExceeded);
+                }
+                *length = len as u32;
             }
-            doc_len.push(len as u32);
+            doc_len.push(lengths);
         }
+        let params = Bm25fParams::default();
+        let count = doc_count.max(1) as f64;
+        let mut totals = [0u64; FIELD_COUNT];
+        for lengths in &doc_len {
+            for field in 0..FIELD_COUNT {
+                totals[field] += lengths[field] as u64;
+            }
+        }
+        let avg_field_len = totals.map(|total| (total as f64 / count).max(1e-9));
 
         let mut postings: BTreeMap<String, Vec<Posting>> = BTreeMap::new();
         for _ in 0..term_count {
@@ -344,9 +493,26 @@ impl Index {
                         }
                     })
                     .collect::<Result<Vec<u32>, IndexError>>()?;
+                let mut field_tf = [0u32; FIELD_COUNT];
+                for tf in &mut field_tf {
+                    let value = decode_uvarint(data, &mut cursor)?;
+                    if value > u32::MAX as u64 {
+                        return Err(IndexError::LimitExceeded);
+                    }
+                    *tf = value as u32;
+                }
+                let contribution = read_f32_le(data, &mut cursor)?;
+                if !contribution.is_finite()
+                    || contribution < 0.0
+                    || field_tf.iter().map(|tf| *tf as u64).sum::<u64>() != positions.len() as u64
+                {
+                    return Err(IndexError::LimitExceeded);
+                }
                 list.push(Posting {
                     doc_index: doc_index as u32,
                     positions,
+                    field_tf,
+                    contribution,
                 });
             }
             postings.insert(term.to_string(), list);
@@ -359,6 +525,8 @@ impl Index {
             postings,
             doc_ids,
             doc_len,
+            avg_field_len,
+            params,
             fingerprint: Some(fingerprint),
         })
     }

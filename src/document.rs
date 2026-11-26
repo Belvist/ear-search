@@ -29,6 +29,25 @@ impl Document {
     }
 }
 
+fn folded_char(ch: char) -> Option<&'static str> {
+    match ch {
+        'ё' => Some("е"),
+        '\u{0307}' => Some(""),
+        'à'..='å' | 'ā' => Some("a"),
+        'ç' | 'č' => Some("c"),
+        'è'..='ë' | 'ē' => Some("e"),
+        'ì'..='ï' | 'ī' => Some("i"),
+        'ñ' => Some("n"),
+        'ò'..='ö' | 'ø' | 'ō' => Some("o"),
+        'ù'..='ü' | 'ū' => Some("u"),
+        'ý' | 'ÿ' => Some("y"),
+        'æ' => Some("ae"),
+        'œ' => Some("oe"),
+        'ß' => Some("ss"),
+        _ => None,
+    }
+}
+
 /// Единая токенизация для индекса, эталонного перебора и запросов.
 ///
 /// Делит по не-алфавитно-цифровым символам, приводит к нижнему регистру.
@@ -42,7 +61,10 @@ pub fn tokenize(text: &str) -> Vec<String> {
     for (index, &ch) in chars.iter().enumerate() {
         if ch.is_alphanumeric() {
             for lower in ch.to_lowercase() {
-                current.push(lower);
+                match folded_char(lower) {
+                    Some(replacement) => current.push_str(replacement),
+                    None => current.push(lower),
+                }
             }
             previous = Some(ch);
         } else if (ch == '.' || ch == ',')
@@ -107,6 +129,8 @@ mod tests {
         assert_eq!(tokenize("Windows"), vec!["windows"]);
         assert_eq!(tokenize("1.5гб 0,3к"), vec!["1.5гб", "0,3к"]);
         assert_eq!(tokenize("цена 300000."), vec!["цена", "300000"]);
+        assert_eq!(tokenize("Ёжик Café më"), vec!["ежик", "cafe", "me"]);
+        assert_eq!(tokenize("İstanbul"), vec!["istanbul"]);
         assert!(tokenize("  !!!  ").is_empty());
     }
 

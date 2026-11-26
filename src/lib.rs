@@ -7,6 +7,8 @@
 pub mod api;
 pub mod compression;
 pub mod document;
+pub mod execution;
 pub mod index;
 pub mod language;
+pub mod optimizer;
 pub mod storage;

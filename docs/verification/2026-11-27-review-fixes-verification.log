@@ -107,59 +107,175 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out;
 
 error: test failed, to rerun pass `--test foundation`
 
+=== red-wand-bound.log ===
+   Compiling ear-search v0.1.0 (/Users/earflow/Downloads/ear-search)
+warning: unused import: `BLOCK_SIZE`
+ --> src/execution/wand.rs:4:41
+  |
+4 | use crate::index::{Hit, Index, Posting, BLOCK_SIZE};
+  |                                         ^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `index`
+  --> src/execution/wand.rs:20:25
+   |
+20 |     fn block_max(&self, index: &Index) -> f32 {
+   |                         ^^^^^ help: if this is intentional, prefix it with an underscore: `_index`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `term` is never read
+ --> src/execution/wand.rs:8:5
+  |
+7 | struct Cursor<'a> {
+  |        ------ field in this struct
+8 |     term: &'a str,
+  |     ^^^^
+  |
+  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `ear-search` (lib) generated 3 warnings (run `cargo fix --lib -p ear-search` to apply 2 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.88s
+     Running tests/search_core.rs (target/debug/build/ear-search/02d072a6a6b2c992/out/search_core-02d072a6a6b2c992)
+
+running 1 test
+test wand_matches_full_bm25f_on_random_documents ... FAILED
+
+failures:
+
+---- wand_matches_full_bm25f_on_random_documents stdout ----
+
+thread 'wand_matches_full_bm25f_on_random_documents' (44607159) panicked at tests/search_core.rs:135:9:
+assertion `left == right` failed: terms: ["ram", "windows", "gb"]
+  left: []
+ right: [Hit { doc_id: 1000, score: 0.40597486 }, Hit { doc_id: 1007, score: 0.40259755 }, Hit { doc_id: 1003, score: 0.3867055 }, Hit { doc_id: 1002, score: 0.3643466 }, Hit { doc_id: 1005, score: 0.3542118 }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    wand_matches_full_bm25f_on_random_documents
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test search_core`
+
+=== red-wand-multiblock.log ===
+   Compiling ear-search v0.1.0 (/Users/earflow/Downloads/ear-search)
+warning: method `skip_current_block` is never used
+  --> src/execution/wand.rs:39:8
+   |
+13 | impl<'a> Cursor<'a> {
+   | ------------------- method in this implementation
+...
+39 |     fn skip_current_block(&mut self) {
+   |        ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `ear-search` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.88s
+     Running tests/search_core.rs (target/debug/build/ear-search/02d072a6a6b2c992/out/search_core-02d072a6a6b2c992)
+
+running 1 test
+test wand_skips_to_later_blocks_with_higher_scores ... FAILED
+
+failures:
+
+---- wand_skips_to_later_blocks_with_higher_scores stdout ----
+
+thread 'wand_skips_to_later_blocks_with_higher_scores' (44639926) panicked at tests/search_core.rs:235:5:
+assertion `left == right` failed
+  left: 100
+ right: 228
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    wand_skips_to_later_blocks_with_higher_scores
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test search_core`
+
 === green.log ===
    Compiling ear-search v0.1.0 (/Users/earflow/Downloads/ear-search)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.71s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.03s
      Running unittests src/lib.rs (target/debug/build/ear-search/11b1e635e660a9ab/out/ear_search-11b1e635e660a9ab)
 
-running 15 tests
+running 16 tests
 test compression::tests::delta_rejects_zero_delta ... ok
-test compression::tests::delta_rejects_repeated_value ... ok
-test document::tests::fingerprint_tracks_content_not_only_ids ... ok
-test compression::tests::rejects_broken_varints ... ok
-test compression::tests::delta_strictly_increasing_round_trip ... ok
 test compression::tests::varint_boundaries ... ok
-test document::tests::tokenize_mixed_scripts_and_numbers ... ok
-test language::tests::layout_mapping ... ok
+test compression::tests::rejects_broken_varints ... ok
+test compression::tests::delta_rejects_repeated_value ... ok
+test compression::tests::delta_strictly_increasing_round_trip ... ok
+test document::tests::fingerprint_tracks_content_not_only_ids ... ok
+test execution::wand::tests::empty_terms_return_no_hits ... ok
 test document::tests::tokenize_decimal_and_empty ... ok
+test document::tests::tokenize_mixed_scripts_and_numbers ... ok
 test language::tests::damerau_transposition_cost_is_one ... ok
+test language::tests::layout_mapping ... ok
 test storage::tests::missing_snapshot_is_not_an_error ... ok
 test storage::tests::snapshot_round_trip ... ok
-test storage::tests::snapshot_overwrite_leaves_no_temporary_files ... ok
 test storage::tests::reader_sees_only_complete_snapshots_between_updates ... ok
+test storage::tests::snapshot_overwrite_leaves_no_temporary_files ... ok
 test storage::tests::concurrent_writers_do_not_collide ... ok
 
-test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.56s
 
      Running tests/foundation.rs (target/debug/build/ear-search/239a5dab45e8c3a6/out/foundation-239a5dab45e8c3a6)
 
-running 12 tests
+running 14 tests
 test malformed_varints_and_counts_are_rejected_without_large_allocations ... ok
-test corrupt_snapshots_are_rejected ... ok
+test invalid_contribution_and_field_tf_are_rejected ... ok
 test prefix_search_uses_index_not_catalog_scan ... ok
+test corrupt_snapshots_are_rejected ... ok
 test index_round_trip_preserves_search_results ... ok
 test build_honours_format_limits ... ok
 test varint_round_trip_at_boundaries ... ok
-test original_spelling_of_units_is_searchable ... ok
 test zero_fingerprint_round_trips_as_present ... ok
-test stale_snapshot_is_rebuilt_from_documents ... ok
+test earflow_searchcore_vectors ... ok
 test normalized_queries_find_documents ... ok
+test original_spelling_of_units_is_searchable ... ok
+test stale_snapshot_is_rebuilt_from_documents ... ok
 test stale_snapshot_with_identical_ids_is_rebuilt ... ok
 test index_matches_brute_force_on_random_documents ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
 
      Running tests/language_goldens.rs (target/debug/build/ear-search/ff712c6f97bf0f37/out/language_goldens-ff712c6f97bf0f37)
 
-running 6 tests
-test decimal_values_are_not_mistaken_for_typos ... ok
-test units_and_price_multiplier ... ok
+running 10 tests
 test negation_phrase_is_preserved_for_the_compiler ... ok
+test decimal_values_are_not_mistaken_for_typos ... ok
+test earflow_keyboard_layout_vectors ... ok
 test keyboard_layout_cthdth_becomes_server ... ok
+test units_and_price_multiplier ... ok
+test earflow_query_length_is_capped_but_original_kept ... ok
+test earflow_normalize_query_vectors ... ok
 test transposition_servre_becomes_server ... ok
 test slang_terms_get_canonical_interpretations ... ok
+test earflow_transliteration_vectors ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/search_core.rs (target/debug/build/ear-search/02d072a6a6b2c992/out/search_core-02d072a6a6b2c992)
+
+running 12 tests
+test top_k_equals_full_search_truncated ... ok
+test planner_chooses_method_explainably ... ok
+test bm25f_optimized_matches_brute_force_and_snapshot ... ok
+test field_weights_prefer_title_over_description ... ok
+test wand_skips_to_later_blocks_with_higher_scores ... ok
+test numeric_and_category_filters_are_hard_constraints ... ok
+test filters_are_applied_before_top_k_truncation ... ok
+test exact_match_beats_prefix_only_document_with_adversarial_ids ... ok
+test dictionary_prefers_exact_length_bucket_over_neighbours ... ok
+test prefix_expansion_is_disabled_when_exact_term_exists ... ok
+test dictionary_is_built_from_catalog_terms ... ok
+test wand_matches_full_bm25f_on_random_documents ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
 
    Doc-tests ear_search
 
@@ -172,5 +288,5 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 === clippy.log ===
     Checking ear-search v0.1.0 (/Users/earflow/Downloads/ear-search)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.66s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.33s
 

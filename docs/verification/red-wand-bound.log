@@ -1,0 +1,51 @@
+   Compiling ear-search v0.1.0 (/Users/earflow/Downloads/ear-search)
+warning: unused import: `BLOCK_SIZE`
+ --> src/execution/wand.rs:4:41
+  |
+4 | use crate::index::{Hit, Index, Posting, BLOCK_SIZE};
+  |                                         ^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `index`
+  --> src/execution/wand.rs:20:25
+   |
+20 |     fn block_max(&self, index: &Index) -> f32 {
+   |                         ^^^^^ help: if this is intentional, prefix it with an underscore: `_index`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `term` is never read
+ --> src/execution/wand.rs:8:5
+  |
+7 | struct Cursor<'a> {
+  |        ------ field in this struct
+8 |     term: &'a str,
+  |     ^^^^
+  |
+  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `ear-search` (lib) generated 3 warnings (run `cargo fix --lib -p ear-search` to apply 2 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.88s
+     Running tests/search_core.rs (target/debug/build/ear-search/02d072a6a6b2c992/out/search_core-02d072a6a6b2c992)
+
+running 1 test
+test wand_matches_full_bm25f_on_random_documents ... FAILED
+
+failures:
+
+---- wand_matches_full_bm25f_on_random_documents stdout ----
+
+thread 'wand_matches_full_bm25f_on_random_documents' (44607159) panicked at tests/search_core.rs:135:9:
+assertion `left == right` failed: terms: ["ram", "windows", "gb"]
+  left: []
+ right: [Hit { doc_id: 1000, score: 0.40597486 }, Hit { doc_id: 1007, score: 0.40259755 }, Hit { doc_id: 1003, score: 0.3867055 }, Hit { doc_id: 1002, score: 0.3643466 }, Hit { doc_id: 1005, score: 0.3542118 }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    wand_matches_full_bm25f_on_random_documents
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test search_core`

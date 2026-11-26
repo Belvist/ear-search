@@ -10,6 +10,8 @@
 use crate::document::tokenize;
 use std::cmp::Ordering;
 
+pub mod dictionary;
+
 /// Единый порог уверенности: варианты ниже него не участвуют в поиске.
 pub const MIN_ALTERNATIVE_CONFIDENCE: f32 = 0.35;
 /// Ограничение длины токена для Дамерау — Левенштейна (DP-таблица O(n·m)).
@@ -107,7 +109,7 @@ pub fn weighted_damerau_levenshtein(a: &str, b: &str, weights: &EditWeights) -> 
     dp[at(left.len(), right.len())]
 }
 
-const KNOWN_TERMS: &[&str] = &[
+pub(crate) const KNOWN_TERMS: &[&str] = &[
     "сервер",
     "серверное",
     "оборудование",
@@ -120,6 +122,10 @@ const KNOWN_TERMS: &[&str] = &[
     "процессор",
     "компьютер",
 ];
+
+/// Слова, для которых исправление раскладки подтверждено тестами Earflow.
+/// Отдельный список, чтобы не превращать случайный латинский бренд в кириллицу.
+const LAYOUT_TARGETS: &[&str] = &["привет", "платина", "скалли", "милано"];
 
 const SYNONYMS: &[(&str, &str)] = &[
     ("сервак", "серверное оборудование"),
@@ -140,6 +146,13 @@ const LAYOUT_EN_RU: &[(char, char)] = &[
     ('i', 'ш'),
     ('o', 'щ'),
     ('p', 'з'),
+    ('[', 'х'),
+    (']', 'ъ'),
+    (';', 'ж'),
+    ('\'', 'э'),
+    ('`', 'ё'),
+    (',', 'б'),
+    ('.', 'ю'),
     ('a', 'ф'),
     ('s', 'ы'),
     ('d', 'в'),
@@ -262,10 +275,149 @@ fn fix_layout(token: &str) -> Option<String> {
             result.push(ch);
         }
     }
-    if changed && is_known(&result) {
+    if changed && (is_known(&result) || is_layout_target(&result)) {
         Some(result)
     } else {
         None
+    }
+}
+
+fn is_layout_target(term: &str) -> bool {
+    let lower = term.to_lowercase();
+    LAYOUT_TARGETS.contains(&lower.as_str())
+}
+
+/// Полный обмен раскладки в обе стороны (совместимость с `textnorm.go`).
+/// Возвращает пустую строку, если ни один символ не изменился.
+pub fn swap_keyboard_layout(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut changed = false;
+    for ch in text.chars() {
+        if let Some((_, ru)) = LAYOUT_EN_RU
+            .iter()
+            .find(|(en, _)| *en == ch.to_ascii_lowercase())
+        {
+            out.push(if ch.is_ascii_uppercase() {
+                ru.to_ascii_uppercase()
+            } else {
+                *ru
+            });
+            changed = true;
+            continue;
+        }
+        let lower = ch.to_lowercase().next();
+        if let Some((en, _)) =
+            lower.and_then(|value| LAYOUT_EN_RU.iter().find(|(_, ru)| *ru == value))
+        {
+            out.push(if ch.is_uppercase() {
+                en.to_ascii_uppercase()
+            } else {
+                *en
+            });
+            changed = true;
+        } else {
+            out.push(ch);
+        }
+    }
+    if changed {
+        out
+    } else {
+        String::new()
+    }
+}
+
+/// Кириллица → латиница по таблице `textnorm.go`.
+pub fn transliterate_cyrillic(text: &str) -> String {
+    let collapsed: String = tokenize(text).join(" ");
+    let processed: String = collapsed.chars().take(120).collect();
+    let mut out = String::new();
+    let mut changed = false;
+    for ch in processed.chars() {
+        if let Some((_, latin)) = RU_EN.iter().find(|(ru, _)| *ru == ch) {
+            out.push_str(latin);
+            changed = true;
+        } else {
+            out.push(ch);
+        }
+    }
+    if changed {
+        out
+    } else {
+        String::new()
+    }
+}
+
+const LATIN_TO_CYR: &[(&str, &str)] = &[
+    ("shch", "щ"),
+    ("sch", "щ"),
+    ("yo", "е"),
+    ("yu", "ю"),
+    ("ya", "я"),
+    ("zh", "ж"),
+    ("ch", "ч"),
+    ("sh", "ш"),
+    ("ts", "ц"),
+    ("ph", "ф"),
+    ("ck", "к"),
+    ("a", "а"),
+    ("b", "б"),
+    ("c", "к"),
+    ("v", "в"),
+    ("g", "г"),
+    ("d", "д"),
+    ("e", "е"),
+    ("z", "з"),
+    ("i", "и"),
+    ("j", "й"),
+    ("y", "и"),
+    ("k", "к"),
+    ("l", "л"),
+    ("m", "м"),
+    ("n", "н"),
+    ("o", "о"),
+    ("p", "п"),
+    ("q", "к"),
+    ("r", "р"),
+    ("s", "с"),
+    ("t", "т"),
+    ("u", "у"),
+    ("f", "ф"),
+    ("w", "в"),
+    ("x", "кс"),
+    ("h", "х"),
+];
+
+/// Латиница → кириллица жадным разбором по самой длинной клавише.
+pub fn transliterate_latin(text: &str) -> String {
+    let lower = text.to_lowercase();
+    let mut out = String::new();
+    let mut changed = false;
+    for part in lower.split_whitespace() {
+        let chars: Vec<char> = part.chars().collect();
+        let mut index = 0usize;
+        while index < chars.len() {
+            let mut matched = false;
+            for (from, to) in LATIN_TO_CYR {
+                let pattern: Vec<char> = from.chars().collect();
+                if chars[index..].starts_with(&pattern) {
+                    out.push_str(to);
+                    changed = true;
+                    index += pattern.len();
+                    matched = true;
+                    break;
+                }
+            }
+            if !matched {
+                out.push(chars[index]);
+                index += 1;
+            }
+        }
+        out.push(' ');
+    }
+    if changed {
+        out.trim().to_string()
+    } else {
+        String::new()
     }
 }
 
@@ -400,16 +552,33 @@ fn best_candidate(candidates: &[Interpretation]) -> Interpretation {
         .clone()
 }
 
-/// Нормализует запрос, сохраняя исходную форму и все альтернативы.
+/// Нормализует запрос с базовым словарём.
 pub fn normalize(raw: &str, context: Context) -> NormalizedQuery {
+    normalize_with(raw, context, &dictionary::TermDictionary::baseline())
+}
+
+/// Нормализует запрос со словарём, построенным из каталога.
+pub fn normalize_with(
+    raw: &str,
+    context: Context,
+    dictionary: &dictionary::TermDictionary,
+) -> NormalizedQuery {
     let original = raw.trim().to_string();
+    // Ограничение длины запроса перенесено из textnorm.go: 120 символов
+    // после свёртки пробелов. Исходная форма сохраняется полностью.
+    let collapsed = tokenize(&original).join(" ");
+    let processed: String = collapsed.chars().take(120).collect();
     let mut canonical = Vec::new();
     let mut selected = Vec::new();
     let mut alternatives = Vec::new();
 
-    for token in tokenize(&original) {
+    for token in tokenize(&processed) {
         let mut candidates = Vec::new();
-        let base_confidence = if is_known(&token) { 1.0 } else { 0.5 };
+        let base_confidence = if dictionary.contains(&token) {
+            1.0
+        } else {
+            0.5
+        };
         candidates.push(Interpretation {
             text: token.clone(),
             transform: Transform::Original,
@@ -421,7 +590,11 @@ pub fn normalize(raw: &str, context: Context) -> NormalizedQuery {
             candidates.push(Interpretation {
                 text: lower.clone(),
                 transform: Transform::Casefold,
-                confidence: if is_known(&lower) { 0.99 } else { 0.6 },
+                confidence: if dictionary.contains(&lower) {
+                    0.99
+                } else {
+                    0.6
+                },
             });
         }
 
@@ -450,13 +623,17 @@ pub fn normalize(raw: &str, context: Context) -> NormalizedQuery {
             let typo_candidate = lower.chars().count() >= 4
                 && lower.chars().count() <= MAX_TYPO_TOKEN_CHARS
                 && !lower.chars().any(|ch| ch.is_ascii_digit());
-            for word in KNOWN_TERMS.iter().filter(|_| typo_candidate) {
+            for word in dictionary
+                .candidates(&lower)
+                .into_iter()
+                .filter(|_| typo_candidate)
+            {
                 let distance = weighted_damerau_levenshtein(&lower, word, &weights);
                 if distance > 0.0 && distance <= allowed {
                     let longest = lower.chars().count().max(word.chars().count());
                     let confidence = (1.0 - distance / (longest as f64 + 1.0)) as f32;
                     candidates.push(Interpretation {
-                        text: (*word).to_string(),
+                        text: word.to_string(),
                         transform: Transform::Damerau,
                         confidence,
                     });

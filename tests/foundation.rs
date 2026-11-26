@@ -1,7 +1,7 @@
 use ear_search::api::SearchEngine;
 use ear_search::compression::{decode_uvarint, encode_delta_sorted, encode_uvarint, DecodeError};
 use ear_search::document::Document;
-use ear_search::index::reference::brute_force_search;
+use ear_search::index::reference::bm25f_brute_force;
 use ear_search::index::{Index, IndexError};
 use ear_search::language::Context;
 use std::path::PathBuf;
@@ -91,7 +91,7 @@ fn prefix_search_uses_index_not_catalog_scan() {
 }
 
 fn header(doc_count: u64, term_count: u64, fingerprint: u64) -> Vec<u8> {
-    let mut bytes = b"EARIDX02".to_vec();
+    let mut bytes = b"EARIDX03".to_vec();
     bytes.extend_from_slice(&doc_count.to_le_bytes());
     bytes.extend_from_slice(&term_count.to_le_bytes());
     bytes.extend_from_slice(&fingerprint.to_le_bytes());
@@ -150,8 +150,9 @@ fn malformed_varints_and_counts_are_rejected_without_large_allocations() {
     let mut non_monotonic = header(2, 1, 0);
     encode_uvarint(10, &mut non_monotonic);
     encode_uvarint(20, &mut non_monotonic);
-    encode_uvarint(1, &mut non_monotonic);
-    encode_uvarint(1, &mut non_monotonic);
+    for _ in 0..8 {
+        encode_uvarint(1, &mut non_monotonic); // 4 поля для каждого из 2 документов
+    }
     encode_uvarint(1, &mut non_monotonic); // term len
     non_monotonic.push(b'x');
     encode_uvarint(2, &mut non_monotonic); // posting count
@@ -193,6 +194,47 @@ fn build_honours_format_limits() {
     assert!(
         std::panic::catch_unwind(|| Index::build(&[above_limit])).is_err(),
         "build must not create a snapshot the decoder rejects"
+    );
+}
+
+#[test]
+fn invalid_contribution_and_field_tf_are_rejected() {
+    let documents = vec![document(1, "сервер", "", "", "")];
+    let bytes = Index::build(&documents).to_bytes();
+    let mut nan = bytes.clone();
+    let end = nan.len();
+    nan[end - 4..].copy_from_slice(&f32::NAN.to_le_bytes());
+    assert_eq!(
+        Index::from_bytes(&nan).unwrap_err(),
+        IndexError::LimitExceeded
+    );
+
+    let mut negative = bytes;
+    let end = negative.len();
+    negative[end - 4..].copy_from_slice(&(-1.0f32).to_le_bytes());
+    assert_eq!(
+        Index::from_bytes(&negative).unwrap_err(),
+        IndexError::LimitExceeded
+    );
+
+    let mut mismatch = header(1, 1, 0);
+    encode_uvarint(1, &mut mismatch); // doc id
+    for _ in 0..4 {
+        encode_uvarint(1, &mut mismatch); // длины полей
+    }
+    encode_uvarint(1, &mut mismatch); // длина термина
+    mismatch.push(b'x');
+    encode_uvarint(1, &mut mismatch); // число постнгов
+    encode_delta_sorted(&[0], &mut mismatch);
+    encode_uvarint(0, &mut mismatch); // нет позиций
+    encode_uvarint(1, &mut mismatch); // field_tf[0] = 1 → несовпадение
+    for _ in 0..3 {
+        encode_uvarint(0, &mut mismatch);
+    }
+    mismatch.extend_from_slice(&0.0f32.to_le_bytes());
+    assert_eq!(
+        Index::from_bytes(&mismatch).unwrap_err(),
+        IndexError::LimitExceeded
     );
 }
 
@@ -251,6 +293,42 @@ fn original_spelling_of_units_is_searchable() {
     let documents = vec![document(5, "Модуль 64гб", "", "", "")];
     let engine = SearchEngine::open_or_build(&path, documents).unwrap();
     assert_eq!(engine.search("64гб", Context::default())[0].doc_id, 5);
+    std::fs::remove_file(&path).unwrap();
+}
+
+/// Сценарии из searchCore.selftest.js Earflow (тот же SHA).
+#[test]
+fn earflow_searchcore_vectors() {
+    let path = scratch("earflow-searchcore");
+    let documents = vec![
+        document(4, "Любовь", "", "", ""),
+        document(5, "Любовь навсегда", "", "", ""),
+        document(7, "Ёжик", "", "неизвестно", ""),
+        document(8, "Ежик в тумане", "", "союзмультфильм", ""),
+        document(9, "Prefix Song", "", "artist name", ""),
+        document(10, "prefix extended song", "", "another", ""),
+    ];
+    let engine = SearchEngine::open_or_build(&path, documents).unwrap();
+
+    assert!(engine.search("", Context::default()).is_empty());
+    let first = engine.search("Любовь", Context::default());
+    let second = engine.search("Любовь", Context::default());
+    assert_eq!(first, second, "determinism");
+
+    let yo = engine.search("ежик", Context::default());
+    let yo_ids: Vec<u64> = yo.iter().map(|hit| hit.doc_id).collect();
+    assert!(yo_ids.contains(&7), "yo→e: doc 7: {yo_ids:?}");
+    assert!(yo_ids.contains(&8), "yo→e: doc 8: {yo_ids:?}");
+
+    let prefix = engine.search("Люб", Context::default());
+    let prefix_ids: Vec<u64> = prefix.iter().map(|hit| hit.doc_id).collect();
+    assert!(prefix_ids.contains(&4), "prefix: doc 4: {prefix_ids:?}");
+    assert!(prefix_ids.contains(&5), "prefix: doc 5: {prefix_ids:?}");
+
+    let exact = engine.search("Prefix Song", Context::default());
+    let exact_pos = exact.iter().position(|hit| hit.doc_id == 9).unwrap();
+    let prefix_pos = exact.iter().position(|hit| hit.doc_id == 10).unwrap();
+    assert!(exact_pos < prefix_pos, "exact before prefix: {exact:?}");
     std::fs::remove_file(&path).unwrap();
 }
 
@@ -346,7 +424,7 @@ fn index_matches_brute_force_on_random_documents() {
             .collect();
 
         let index = Index::build(&documents);
-        let expected = brute_force_search(&documents, &terms);
+        let expected = bm25f_brute_force(&index, &documents, &terms);
         assert_eq!(index.search(&terms), expected, "terms: {terms:?}");
 
         let restored = Index::from_bytes(&index.to_bytes()).unwrap();

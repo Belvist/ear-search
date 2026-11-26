@@ -15,20 +15,24 @@
 
 | Поле | Тип | Описание |
 | --- | --- | --- |
-| magic | 8 байт | `EARIDX02` |
+| magic | 8 байт | `EARIDX03` |
 | doc_count | u64 LE | число документов |
 | term_count | u64 LE | число уникальных терминов |
 | fingerprint | u64 LE | отпечаток id + содержимого всех документов (всегда читается как Some) |
 | doc_ids | varint × doc_count | внешние идентификаторы документов |
-| doc_len | varint × doc_count | число токенов в документе |
+| doc_len | varint × 4 × doc_count | число токенов по полям: название, артикул, описание, категория |
 | для каждого термина | | |
 | term_len + term_bytes | varint + UTF-8 | термин |
 | posting_count | varint | число документов в списке |
 | doc_indices | delta varint × posting_count | строго возрастающие индексы |
 | position_count + positions | varint + delta varint | строго возрастающие позиции |
+| field_tf | varint × 4 | частота термина по полям |
+| contribution | f32 LE | готовый вклад BM25F; верхняя оценка для WAND |
 
 Термины хранятся в лексикографическом порядке (`BTreeMap`), поэтому файл
 детерминирован: одинаковый набор документов даёт байт-в-байт одинаковый файл.
+Snapshots `EARIDX02` не читаются: `SearchEngine::open_or_build` пересобирает их
+из документов. Параметры BM25F фиксированы в коде и не сериализуются.
 
 ## Инварианты
 
