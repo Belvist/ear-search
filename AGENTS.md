@@ -4,7 +4,7 @@
 
 ## Текущее состояние (2026-11-27)
 
-- Репозиторий создан локально, `main`, без remote. Remote `Belvist/ear-search` отложен: `gh auth` невалиден (HTTP 401).
+- Репозиторий опубликован: `origin https://github.com/Belvist/ear-search.git`, ветка `main` запушена (HEAD `010ddee`). `gh auth` по-прежнему считает токен невалидным, но push работает через git-credentials.
 - Каталог `/Users/earflow/Downloads/ear-search` был пуст; проекта Earflow и фида Softline локально нет.
 - Владелец восстанавливает `gh auth`, затем источники подтягиваются из приватных репозиториев.
 - Блок 1 (Foundation): поисковый контур готов и проверен (33 теста, fmt, clippy). Гейт остаётся открытым до порта `textnorm.go` и анализа реального фида.
@@ -59,6 +59,6 @@
 
 ## Открытые блокировки
 
-- `gh auth login -h github.com` (владелец) → получить исходники Earflow, `agent.one`, KLM, EARAI и фид Softline.
+- `gh auth login -h github.com` (владелец) → получить приватные исходники Earflow, `agent.one`, KLM, EARAI и фид Softline (для публикации репозитория токен не потребовался).
 - Анализ реального фида Softline и адаптер `adapters/softline`.
 - Бенчмарки P95/P99 и качество (Precision@4, NDCG@10) на 1 млн документов — не измерялись.
