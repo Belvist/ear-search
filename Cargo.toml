@@ -1,0 +1,15 @@
+[package]
+name = "ear-search"
+version = "0.1.0"
+edition = "2021"
+description = "Independent CPU search engine: query compilation, evidence retrieval, adaptive execution"
+license = "Proprietary"
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+
+[profile.release]
+lto = true
+codegen-units = 1

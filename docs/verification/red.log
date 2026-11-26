@@ -1,0 +1,24 @@
+   Compiling ear-search v0.1.0 (/Users/earflow/Downloads/ear-search)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.35s
+     Running tests/foundation.rs (target/debug/build/ear-search/239a5dab45e8c3a6/out/foundation-239a5dab45e8c3a6)
+
+running 1 test
+test index_matches_brute_force_on_random_documents ... FAILED
+
+failures:
+
+---- index_matches_brute_force_on_random_documents stdout ----
+
+thread 'index_matches_brute_force_on_random_documents' (44456199) panicked at tests/foundation.rs:215:9:
+assertion `left == right` failed: terms: ["1с", "windows", "цена", "kingston"]
+  left: []
+ right: [Hit { doc_id: 108, score: 3.9682286 }, Hit { doc_id: 106, score: 3.8168812 }, Hit { doc_id: 102, score: 3.2153883 }, Hit { doc_id: 104, score: 3.0708995 }, Hit { doc_id: 100, score: 2.2205985 }, Hit { doc_id: 109, score: 2.0643532 }, Hit { doc_id: 107, score: 1.5392153 }, Hit { doc_id: 103, score: 1.1736002 }, Hit { doc_id: 101, score: 0.80375224 }, Hit { doc_id: 105, score: 0.80375224 }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    index_matches_brute_force_on_random_documents
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test foundation`
