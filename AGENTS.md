@@ -7,8 +7,8 @@
 - Репозиторий опубликован: `origin https://github.com/Belvist/ear-search.git`, `main`. `gh auth` восстановлен (`Belvist`, scopes `gist, read:org, repo`).
 - Исходники Earflow забраны с SHA `736ebc54f748ac29f8ff0502463f29453c0d4846`, но полные копии удалены из публичного репозитория: не было явного разрешения на публикацию приватного кода. Остались производные тест-векторы и атрибуция в `research/references/earflow/README.md`. Фида Softline нет.
 - Блок 1 Foundation готов по поисковому контуру; гейт открыт только до анализа реального фида.
-- Блоки 1–3 реализованы. Блок 4 реализован технически (Execution V2, Evidence Ranking, Pairwise Learning, Suggest, Recommendations), но гейт не пройден: P95 на 1 млн = 1,04 с на расширенной нагрузке, реальное качество не измерялось. Блок 5 не начат.
-- 148 тестов, fmt и clippy проходят. Сырые замеры: `research/results/block4-*.txt`.
+- Блоки 1–3 реализованы. Блок 4 реализован технически (Execution V2, Evidence Ranking, Pairwise Learning, Suggest, Recommendations), но гейт не пройден: P95 на 1 млн = 189–345 мс после Performance Recovery (было 1,04 с); цель ≤10 мс не достигнута, реальное качество не измерялось. Блок 5 не начат.
+- 154 теста, fmt и clippy проходят. Сырые замеры: `research/results/block4-*.txt`.
 - Полные копии Earflow остаются в истории коммитов `1d57bb0` и `14d9d2b`; переписывание истории без явного разрешения не выполнялось.
 
 ## Единые источники истины
@@ -60,7 +60,8 @@
 - Блок 3: направления A (language/lattice), B (compiler), C (knowledge) работали параллельно по зафиксированным контрактам `compiler/ast.rs`; D (execution/optimizer/api) и интеграция — централизованно. Каждый агент провёл self-review.
 - Ревью блока 3: P0 регистр сущностей (`Kingston` → `[]`), P1 отрицания и неиспользуемые связи, P2 канонизация единиц/атрибутов и замер legacy-пути, P3 документация — исправлены; добавлены тесты и RED (`red-negation.log`, `red-relation-edge.log`).
 - Блок 4: A/B (Execution V2 и индексы) и F (замеры) сделаны централизованно; C (ranking/learning), D (suggest), E (recommendations) — параллельно по контрактам; интеграция после ревью.
-- RED-прогоны: индекс == перебор, stale snapshot, varint, лимиты `build`, WAND upper bound, WAND multi-block, фильтрация внутри исполнителя, стоимость интерпретации, семантика OR, отрицание, связи, рекурсия AST (`red-ast-recursion.log`) — все exit 101 до исправления.
+- Ревью Performance Recovery: P1 обход фильтра (excluded + пустой base) и negation-only AND, P2 рассинхрон бенчмарков и отсутствие alloc-артефакта, P3 ключи атрибутов и вложенный Exclude — исправлены; RED `red-exclude-filter.log`, `red-multi-not.log`.
+- RED-прогоны: индекс == перебор, stale snapshot, varint, лимиты `build`, WAND upper bound, WAND multi-block, фильтрация внутри исполнителя, стоимость интерпретации, семантика OR, отрицание, связи, рекурсия AST, AND-fallback, бренд в названии, union dedup, lazy exclude — все exit 101 до исправления.
 
 ## Открытые блокировки
 

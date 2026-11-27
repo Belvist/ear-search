@@ -309,6 +309,57 @@ impl Index {
         .collect()
     }
 
+    /// Потоковый Top-K: отсортированные списки ID вместо HashSet.
+    /// `allowed`/`excluded` — отсортированные уникальные списки; проверка
+    /// через бинарный поиск без выделения множеств на документы.
+    pub fn search_top_k_sorted(
+        &self,
+        terms: &[String],
+        k: usize,
+        allowed: Option<&[u32]>,
+        excluded: Option<&[u32]>,
+    ) -> Vec<Hit> {
+        if k == 0 {
+            return Vec::new();
+        }
+        let mut scores: BTreeMap<usize, f32> = BTreeMap::new();
+        let mut seen = HashSet::new();
+        let passes = |doc_index: u32| -> bool {
+            if allowed.is_some_and(|list| list.binary_search(&doc_index).is_err()) {
+                return false;
+            }
+            !excluded.is_some_and(|list| list.binary_search(&doc_index).is_ok())
+        };
+        for term in terms {
+            if !seen.insert(term.as_str()) {
+                continue;
+            }
+            let Some(list) = self.postings.get(term) else {
+                continue;
+            };
+            for posting in list {
+                if !passes(posting.doc_index) {
+                    continue;
+                }
+                *scores.entry(posting.doc_index as usize).or_insert(0.0) += posting.contribution;
+            }
+        }
+        select_top_k(
+            scores.into_iter().map(|(doc_index, score)| HeapItem {
+                doc_index,
+                doc_id: self.doc_ids[doc_index],
+                score,
+            }),
+            k,
+        )
+        .into_iter()
+        .map(|item| Hit {
+            doc_id: item.doc_id,
+            score: item.score,
+        })
+        .collect()
+    }
+
     fn scores_for_terms(
         &self,
         terms: &[String],
@@ -366,6 +417,57 @@ impl Index {
             .take_while(|(term, _)| term.starts_with(prefix))
             .map(|(term, _)| term.as_str())
             .collect()
+    }
+
+    /// Идентификаторы документов posting list в порядке документа.
+    pub fn posting_doc_ids(&self, term: &str) -> Option<Vec<u32>> {
+        self.postings
+            .get(term)
+            .map(|list| list.iter().map(|posting| posting.doc_index).collect())
+    }
+
+    /// Пересечение posting lists без HashSet: smallest list + binary search.
+    pub fn intersect_term_lists(&self, terms: &[String]) -> Vec<u32> {
+        let mut lists: Vec<Vec<u32>> = Vec::with_capacity(terms.len());
+        for term in terms {
+            let Some(list) = self.postings.get(term) else {
+                return Vec::new();
+            };
+            lists.push(list.iter().map(|posting| posting.doc_index).collect());
+        }
+        if lists.is_empty() {
+            return Vec::new();
+        }
+        lists.sort_by_key(Vec::len);
+        let mut result = lists[0].clone();
+        for other in lists.iter().skip(1) {
+            result.retain(|doc| other.binary_search(doc).is_ok());
+            if result.is_empty() {
+                break;
+            }
+        }
+        result
+    }
+
+    /// Объединение posting lists в отсортированный список без HashSet.
+    pub fn union_term_lists(&self, terms: &[String]) -> Vec<u32> {
+        let mut lists: Vec<Vec<u32>> = terms
+            .iter()
+            .filter_map(|term| self.postings.get(term))
+            .map(|list| list.iter().map(|posting| posting.doc_index).collect())
+            .collect();
+        lists.sort_by_key(Vec::len);
+        let mut result: Vec<u32> = lists.first().cloned().unwrap_or_default();
+        for other in lists.iter().skip(1) {
+            for doc in other.iter().copied() {
+                if result.binary_search(&doc).is_err() {
+                    result.push(doc);
+                }
+            }
+        }
+        result.sort_unstable();
+        result.dedup();
+        result
     }
 
     /// Префиксы с жёстким лимитом: не материализует весь список терминов.

@@ -1,6 +1,9 @@
 //! Поисковый API: разные интерпретации, жёсткие фильтры и выбираемый план.
 
-use crate::compiler::ast::{CompiledQuery, ExecutionPlan, Method, QueryExpr, QueryInterpretation};
+use crate::compiler::ast::{
+    CompiledQuery, ExecutionPlan, Method, QueryExpr, QueryInterpretation, RelationQuery,
+    RelationType,
+};
 use crate::compiler::compile as compile_query;
 use crate::document::{self, documents_fingerprint, Document};
 use crate::execution::eval::{ast_to_plan, evaluate_plan, ExecutionContext};
@@ -146,8 +149,19 @@ impl SearchEngine {
         )
     }
 
-    /// Переранжирование кандидатов через Evidence Ranking V1.
+    /// Переранжирование кандидатов через Evidence Ranking V1 (baseline-веса).
     pub fn search_evidence(&self, raw_query: &str, context: Context, k: usize) -> Vec<EvidenceHit> {
+        self.search_evidence_with_weights(raw_query, context, k, &RankingWeights::default())
+    }
+
+    /// Переранжирование с явно переданными (в том числе обученными) весами.
+    pub fn search_evidence_with_weights(
+        &self,
+        raw_query: &str,
+        context: Context,
+        k: usize,
+        weights: &RankingWeights,
+    ) -> Vec<EvidenceHit> {
         let hits = self.search_intelligent_k(raw_query, context, k);
         let normalized = language::normalize_with(raw_query, context, &self.dictionary);
         let terms = document::tokenize(&normalized.canonical);
@@ -171,7 +185,10 @@ impl SearchEngine {
             .enumerate()
             .map(|(index, id)| (*id, index))
             .collect();
-        let weights = RankingWeights::default();
+        let mut relations: Vec<&RelationQuery> = Vec::new();
+        for interpretation in &compiled.interpretations {
+            collect_relations(&interpretation.expr, &mut relations);
+        }
         let mut evidence_hits: Vec<EvidenceHit> = hits
             .into_iter()
             .filter_map(|hit| {
@@ -190,7 +207,10 @@ impl SearchEngine {
                     }).count() as f32 / terms.len() as f32
                 };
                 let features = EvidenceFeatures {
-                    exact_sku: if terms.iter().any(|term| sku.contains(term.as_str())) { 1.0 } else { 0.0 },
+                    exact_sku: {
+                        let sku_tokens = document::tokenize(&doc.sku);
+                        if terms.iter().any(|term| sku_tokens.contains(term)) { 1.0 } else { 0.0 }
+                    },
                     exact_entity: if terms.iter().any(|term| title.contains(term.as_str())) { 1.0 } else { 0.0 },
                     bm25f: hit.score.min(2.0) / 2.0,
                     query_coverage: coverage,
@@ -200,9 +220,7 @@ impl SearchEngine {
                     attribute_match: if doc.attributes.iter().any(|(key, _)| {
                         terms.iter().any(|term| fold_name(key) == *term)
                     }) { 1.0 } else { 0.0 },
-                    relation_evidence: if doc.attributes.iter().any(|(key, _)| {
-                        matches!(key.as_str(), "alternative_to" | "compatible_with" | "component_of" | "hosts")
-                    }) { 1.0 } else { 0.0 },
+                    relation_evidence: relation_evidence(&relations, doc, &self.knowledge),
                     correction_cost: if min_cost.is_finite() { min_cost } else { 0.0 },
                     behavioral: 0.0,
                     availability: if doc.attributes.iter().any(|(key, value)| {
@@ -211,8 +229,8 @@ impl SearchEngine {
                 };
                 Some(EvidenceHit {
                     doc_id: hit.doc_id,
-                    score: evidence_score(&features, &weights, 1.0, confidence),
-                    explanation: explain(&features, &weights),
+                    score: evidence_score(&features, weights, 1.0, confidence),
+                    explanation: explain(&features, weights),
                     features,
                 })
             })
@@ -255,6 +273,11 @@ impl SearchEngine {
     ) -> Vec<Hit> {
         let compiled = self.compile(raw_query, context);
         let mut best: BTreeMap<u64, f32> = BTreeMap::new();
+        let base_sorted: Option<Vec<u32>> = base_allowed.as_ref().map(|set| {
+            let mut values: Vec<u32> = set.iter().copied().collect();
+            values.sort_unstable();
+            values
+        });
         let eval_ctx = ExecutionContext {
             index: &self.index,
             attributes: &self.attribute_index,
@@ -263,36 +286,99 @@ impl SearchEngine {
         };
 
         for interpretation in &compiled.interpretations {
-            // Логика целиком исполняется физическим планом: fallback к
-            // "всем документам" или глобальное исключение Not-терминов
-            // разрушали бы AND/OR/NOT семантику.
-            let evaluated = evaluate_plan(&ast_to_plan(&interpretation.expr), &eval_ctx).docs;
-            let allowed = match &base_allowed {
-                Some(base) => Some(evaluated.intersection(base).copied().collect()),
-                None => Some(evaluated),
-            };
-            let mut terms = Vec::new();
-            self.collect_expr_terms(&interpretation.expr, &mut terms);
             let weight = interpretation_weight(interpretation);
-
-            if terms.is_empty() {
-                if let Some(set) = &allowed {
-                    for &doc_index in set {
-                        let doc_id = self.index.doc_ids()[doc_index as usize];
-                        best.entry(doc_id).or_insert(0.0);
+            // Потоковый быстрый путь для чистых текстовых выражений:
+            // posting lists → intersection/union → Top-K, без HashSet.
+            if let Some((mode, terms, excluded_terms)) = fast_text_expr(&interpretation.expr) {
+                let excluded = if excluded_terms.is_empty() {
+                    None
+                } else {
+                    Some(self.index.union_term_lists(&excluded_terms))
+                };
+                if terms.is_empty() {
+                    // Только отрицания: все документы, кроме исключённых.
+                    let universe = base_sorted
+                        .clone()
+                        .unwrap_or_else(|| (0..self.index.doc_count() as u32).collect());
+                    for doc in universe {
+                        if excluded
+                            .as_ref()
+                            .is_none_or(|list| list.binary_search(&doc).is_err())
+                        {
+                            best.entry(self.index.doc_ids()[doc as usize])
+                                .or_insert(0.0);
+                        }
+                    }
+                    continue;
+                }
+                let mut allowed = match mode {
+                    FastMode::And => self.index.intersect_term_lists(&terms),
+                    FastMode::Or => self.index.union_term_lists(&terms),
+                };
+                if let Some(base) = &base_sorted {
+                    allowed.retain(|doc| base.binary_search(doc).is_ok());
+                }
+                for hit in
+                    self.index
+                        .search_top_k_sorted(&terms, k, Some(&allowed), excluded.as_deref())
+                {
+                    let score = hit.score * weight;
+                    let entry = best.entry(hit.doc_id).or_insert(f32::NEG_INFINITY);
+                    if score > *entry {
+                        *entry = score;
                     }
                 }
                 continue;
             }
+            // Логика целиком исполняется физическим планом: fallback к
+            // "всем документам" или глобальное исключение Not-терминов
+            // разрушали бы AND/OR/NOT семантику.
+            let candidate = evaluate_plan(&ast_to_plan(&interpretation.expr), &eval_ctx);
+            let is_excluded = candidate.excluded;
+            let (mut allowed, excluded) = if is_excluded {
+                (
+                    base_sorted.clone().unwrap_or_default(),
+                    Some(candidate.docs),
+                )
+            } else {
+                (candidate.docs, None)
+            };
+            if !is_excluded {
+                if let Some(base) = &base_sorted {
+                    allowed.retain(|doc| base.binary_search(doc).is_ok());
+                }
+            }
+            let mut terms = Vec::new();
+            self.collect_expr_terms(&interpretation.expr, &mut terms);
 
-            let plan = optimizer::choose_plan_for(
-                &self.index,
-                &terms,
-                k,
-                allowed.as_ref(),
-                interpretation.cost,
-            );
-            for hit in self.execute(&terms, k, &plan, allowed.as_ref()) {
+            if terms.is_empty() {
+                let docs = if let Some(excluded) = &excluded {
+                    let universe = base_sorted
+                        .clone()
+                        .unwrap_or_else(|| (0..self.index.doc_count() as u32).collect());
+                    universe
+                        .into_iter()
+                        .filter(|doc| excluded.binary_search(doc).is_err())
+                        .collect::<Vec<_>>()
+                } else {
+                    allowed
+                };
+                for doc_index in &docs {
+                    let doc_id = self.index.doc_ids()[*doc_index as usize];
+                    best.entry(doc_id).or_insert(0.0);
+                }
+                continue;
+            }
+
+            let allowed_ref = if is_excluded && base_sorted.is_none() {
+                None
+            } else {
+                Some(allowed.as_slice())
+            };
+            for hit in self
+                .index
+                .search_top_k_sorted(&terms, k, allowed_ref, excluded.as_deref())
+            {
                 let score = hit.score * weight;
                 let entry = best.entry(hit.doc_id).or_insert(f32::NEG_INFINITY);
                 if score > *entry {
@@ -321,7 +407,7 @@ impl SearchEngine {
             QueryExpr::Term(term) => out.push(term.clone()),
             QueryExpr::Phrase(terms) => out.extend(terms.iter().cloned()),
             QueryExpr::Entity(id) => {
-                if let Some(entity) = self.knowledge.entities().iter().find(|item| item.id == *id) {
+                if let Some(entity) = self.knowledge.entity_by_id(*id) {
                     out.extend(crate::document::tokenize(&entity.canonical_name));
                     for alias in &entity.aliases {
                         out.extend(crate::document::tokenize(alias));
@@ -498,6 +584,108 @@ impl SearchEngine {
 
     pub fn relation_doc_index(&self) -> &RelationDocIndex {
         &self.relation_doc_index
+    }
+}
+
+fn collect_relations<'a>(expr: &'a QueryExpr, out: &mut Vec<&'a RelationQuery>) {
+    match expr {
+        QueryExpr::Relation(query) => out.push(query),
+        QueryExpr::And(parts) | QueryExpr::Or(parts) => {
+            for part in parts {
+                collect_relations(part, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn relation_evidence(
+    relations: &[&RelationQuery],
+    document: &Document,
+    knowledge: &KnowledgeIndex,
+) -> f32 {
+    if relations.is_empty() {
+        return 0.0;
+    }
+    for query in relations {
+        let key = match query.relation {
+            RelationType::Alternative => "alternative_to",
+            RelationType::Compatible => "compatible_with",
+            RelationType::Component => "component_of",
+            RelationType::Hosts => "hosts",
+        };
+        let source_names: Vec<String> = knowledge
+            .entity_by_id(query.source)
+            .map(|entity| {
+                let mut names = vec![entity.canonical_name.clone()];
+                names.extend(entity.aliases.iter().cloned());
+                names
+            })
+            .unwrap_or_default();
+        let holds = document.attributes.iter().any(|(name, value)| {
+            name == key
+                && matches!(value, crate::document::AttributeValue::Text(target) if {
+                    let target_tokens = document::tokenize(&fold_name(target));
+                    source_names.iter().any(|source| {
+                        document::tokenize(&fold_name(source))
+                            .iter()
+                            .any(|token| target_tokens.contains(token))
+                    })
+                })
+        });
+        if holds {
+            return 1.0;
+        }
+    }
+    0.0
+}
+
+#[derive(Clone, Copy)]
+enum FastMode {
+    And,
+    Or,
+}
+
+fn collect_plain_term(expr: &QueryExpr, out: &mut Vec<String>) -> bool {
+    match expr {
+        QueryExpr::Term(term) => {
+            out.push(term.clone());
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Распознаёт выражения, которые исполняются без HashSet и evaluator.
+fn fast_text_expr(expr: &QueryExpr) -> Option<(FastMode, Vec<String>, Vec<String>)> {
+    match expr {
+        QueryExpr::Term(term) => Some((FastMode::And, vec![term.clone()], Vec::new())),
+        QueryExpr::And(parts) => {
+            let mut terms = Vec::new();
+            let mut excluded = Vec::new();
+            for part in parts {
+                match part {
+                    QueryExpr::Term(term) => terms.push(term.clone()),
+                    QueryExpr::Not(inner) => {
+                        if !collect_plain_term(inner, &mut excluded) {
+                            return None;
+                        }
+                    }
+                    _ => return None,
+                }
+            }
+            Some((FastMode::And, terms, excluded))
+        }
+        QueryExpr::Or(parts) => {
+            let mut terms = Vec::new();
+            for part in parts {
+                if !collect_plain_term(part, &mut terms) {
+                    return None;
+                }
+            }
+            Some((FastMode::Or, terms, Vec::new()))
+        }
+        _ => None,
     }
 }
 

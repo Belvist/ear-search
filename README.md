@@ -2,7 +2,7 @@
 
 Независимая поисковая технология на Rust: запрос как инструкция движку, а не как текст для сравнения.
 
-**Статус:** блоки 1–4 реализованы технически: Foundation, Search Core, Query Intelligence, Execution V2, Evidence Ranking, Pairwise Learning, Suggest и Recommendations. Гейт блока 4 **не пройден** по производительности и качеству: P95 на 1 млн = 1,04 с на расширенной синтетической нагрузке; реальный фид Softline не передан. Репозиторий опубликован на `github.com/Belvist/ear-search`. Сырые замеры — `research/results/`.
+**Статус:** блоки 1–4 реализованы технически: Foundation, Search Core, Query Intelligence, Execution V2, Evidence Ranking, Pairwise Learning, Suggest и Recommendations. Гейт блока 4 **не пройден** по производительности и качеству: P95 на 1 млн = 189–345 мс после Performance Recovery (цель ≤10 мс не достигнута); реальный фид Softline не передан. Репозиторий опубликован на `github.com/Belvist/ear-search`. Сырые замеры — `research/results/`.
 
 ## Что уже есть
 

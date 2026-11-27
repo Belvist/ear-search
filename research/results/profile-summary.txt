@@ -1,0 +1,75 @@
+CPU PROFILE SUMMARY — block 4 search path (Agent A / Profiling)
+Date: 2026-11-27. Host: macOS 27.2 (26B123), arm64 (Apple T8142), 10 logical CPUs.
+DATASET=synthetic NOT softline-feed. No src/, docs/ or AGENTS.md changes. No commit.
+
+PROFILE=RUN  (real macOS `sample`, symbolized, not an estimate)
+Raw sample: research/results/profile-sample.txt (131021 bytes, 846 lines)
+Raw run log: research/results/profile-run.log
+Example: examples/profile_block4.rs (std-only, fixed seed 12757658680621928743)
+
+EXACT COMMANDS
+  cargo build --release --example profile_block4
+  cargo run --release --example profile_block4 > research/results/profile-run.log 2>&1   # background
+  # waited for PROFILE_READY in the log (pid=25045)
+  sample 25045 10 -file research/results/profile-sample.txt
+  EAR_PROFILE_ALLOC=1 EAR_PROFILE_QUERIES=200000 cargo run --release --example profile_block4 \
+      > research/results/profile-alloc-run.log 2>&1                                     # background, separate pass
+  cargo fmt --check -- examples/profile_block4.rs   # clean
+
+WORKLOAD ACTUALLY SAMPLED
+  N=100000, top_k=20, threads=1, generation_ms=155, build_ms=7121 (includes snapshot I/O)
+  5 cases taken from research/results/block4-1m.txt (identical query strings to bench_block4):
+    single_term  "сервер"                     -> search_intelligent
+    multiword    "сервер память модуль"       -> search_intelligent
+    or_words     "сервер или память"          -> search_intelligent
+    negation     "сервер не Dell"             -> search_intelligent
+    filter_only  "до 3000" + price 1000..1100 + cat0 -> search_intelligent_with (selective filter)
+  Planned 1,000,000 queries; sample window is 10 s entirely inside the query loop.
+
+HOW SELF-WEIGHT WAS READ
+  From the `sample` section "Sort by top of stack, same collapsed (when >= 5)":
+  one sample is counted where the symbol was the topmost frame on its stack.
+  Denominator: 7767 listed samples (thread total 7830; 63 in rarely-seen frames below
+  the report's >=5 cutoff). Percentages below are of the 7767 listed samples.
+
+TOP 10 HOT FUNCTIONS (self weight)
+  #  self  %      symbol (demangled)                                             stage
+  1  3387 43.61%  SearchEngine::search_intelligent_impl                          API container (LTO-inlined: compiler/evaluator/ranking work folded in)
+  2  1327 17.09%  std::hash::random::RandomState as BuildHasher::hash_one        hashing inside evaluator/allowed sets
+  3   907 11.68%  hashbrown::HashMap<K,V,RandomState>::insert                    evaluator set/table construction
+  4   416  5.36%  core::hash::sip::Sip13Rounds as Hasher::write                  hashing (SipHash-1-3)
+  5   343  4.42%  ear_search::index::Index::scores_for_terms                     index / BM25F ranking
+  6   245  3.15%  HashSet::from_iter(Intersection::copied)                       evaluator (AND/NOT intersections)
+  7   239  3.08%  KnowledgeIndex::KnowledgeView::find                            compiler / lattice (entity resolution)
+  8   232  2.99%  execution::eval::evaluate_plan                                 evaluator (AST plan execution)
+  9   180  2.32%  hashbrown::raw::RawTable::reserve_rehash                       set/table growth (evaluator)
+  10   99  1.27%  _platform_memcmp (libsystem_platform)                          libc string compare
+
+STAGE AGGREGATE over ALL 32 reported top-of-stack symbols (7767 samples)
+  3394 43.70%  api (search_intelligent_impl + search_intelligent_with, inlined container)
+  3110 40.04%  hashbrown / SipHash / HashSet machinery (almost all under evaluator set work)
+   355  4.57%  system libc + malloc/free/memcmp
+   343  4.42%  index / ranking (scores_for_terms)
+   247  3.18%  compiler / lattice (KnowledgeView::find, structural_nodes)
+   246  3.17%  evaluator (evaluate_plan, ExecutionContext::posting)
+    72  0.93%  execution (WAND/top-k sorting and selection)
+
+EVIDENCE / INTERPRETATION (no source changes made on this basis)
+  - The call graph in the raw sample puts `HashMap::insert`, `hash_one` and `Sip13Rounds::write`
+    under `ExecutionContext::posting` and under the `evaluate_plan` intersection branches, i.e.
+    the 40% hashing cost is evaluator set work, not index posting-list traversal.
+  - `Index::scores_for_terms` (4.42%) is the only large, clearly attributable index/ranking cost.
+  - `KnowledgeView::find` + `structural_nodes` (3.18%) is the compiler/lattice entity lookup.
+  - `evaluate_plan` appears with only 2.99% self time but is the parent of most hashing;
+    because of LTO + codegen-units=1 a large share of its work is inlined into
+    `search_intelligent_impl` (43.61% self), so self-time alone understates the evaluator.
+  - Lexer/language normalization and WAND/top-k execution are below the >=5-sample report
+    cutoff in this window (execution aggregate 0.93%); they are not the measured bottleneck.
+  - Allocation counting ran in a SEPARATE process with EAR_PROFILE_ALLOC=1 so the CPU sample
+    was not distorted by atomic counters. See research/results/profile-alloc.txt.
+
+CAVEATS
+  - 10 s sample of a single-threaded 1M-query loop; percentages describe that window only.
+  - Query mix is fixed and synthetic; these numbers are not Softline-feed quality measurements.
+  - Mangled Rust symbols are reported verbatim in the raw file; stage mapping uses the
+    module path embedded in each symbol.

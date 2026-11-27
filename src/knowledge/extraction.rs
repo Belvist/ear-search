@@ -16,7 +16,7 @@ use crate::knowledge::entity::{
     entity_type_from_tag, entity_type_tag, fold_name, stable_id_with_salt, Entity,
 };
 use crate::knowledge::relation::{Relation, RelationIndex};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Небольшой курируемый список брендов (без внешних словарей и сервисов).
 const BRANDS: &[&str] = &[
@@ -314,6 +314,7 @@ pub struct KnowledgeIndex {
     entities: Vec<Entity>,
     relations: RelationIndex,
     by_name: BTreeMap<String, EntityId>,
+    by_id: HashMap<EntityId, usize>,
 }
 
 impl KnowledgeIndex {
@@ -447,11 +448,22 @@ impl KnowledgeIndex {
         }
         entities.sort_by_key(|entity| entity.id);
 
+        let by_id = entities
+            .iter()
+            .enumerate()
+            .map(|(index, entity)| (entity.id, index))
+            .collect();
         Self {
             entities,
             relations,
             by_name,
+            by_id,
         }
+    }
+
+    /// Прямой доступ к сущности по ID без линейного поиска.
+    pub fn entity_by_id(&self, id: EntityId) -> Option<&Entity> {
+        self.by_id.get(&id).map(|index| &self.entities[*index])
     }
 
     /// Поиск сущности по каноническому имени или псевдониму без учёта регистра.

@@ -19,17 +19,27 @@ pub enum PhysicalPlan {
     Intersection(Vec<PhysicalPlan>),
     Union(Vec<PhysicalPlan>),
     Difference(Box<PhysicalPlan>, Box<PhysicalPlan>),
+    /// Ленивое исключение:contains ID, которые нужно исключить, а не всё множество.
+    Exclude(Box<PhysicalPlan>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CandidateSet {
-    pub docs: std::collections::HashSet<u32>,
+    /// Отсортированный уникальный список ID: дешевле HashSet и совместим
+    /// с бинарным поиском в потоковом исполнителе.
+    pub docs: Vec<u32>,
+    /// `true` означает, что `docs` — исключаемые ID, а не допустимые.
+    pub excluded: bool,
 }
 
 impl CandidateSet {
     pub fn from_docs(docs: impl IntoIterator<Item = u32>) -> Self {
+        let mut docs: Vec<u32> = docs.into_iter().collect();
+        docs.sort_unstable();
+        docs.dedup();
         Self {
-            docs: docs.into_iter().collect(),
+            docs,
+            excluded: false,
         }
     }
 

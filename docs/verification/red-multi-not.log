@@ -1,0 +1,25 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.31s
+     Running tests/block4.rs (target/debug/build/ear-search/ab08dd6674dd7afa/out/block4-ab08dd6674dd7afa)
+
+running 1 test
+test multiple_negations_only_keep_all_remaining_docs ... FAILED
+
+failures:
+
+---- multiple_negations_only_keep_all_remaining_docs stdout ----
+
+thread 'multiple_negations_only_keep_all_remaining_docs' (45231012) panicked at tests/block4.rs:105:5:
+assertion `left == right` failed: hits: []
+  left: 0
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    multiple_negations_only_keep_all_remaining_docs
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--test block4`
+EXIT=101

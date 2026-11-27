@@ -1,4 +1,7 @@
 //! Рекурсивное исполнение AST и физического плана (Execution Engine V2).
+//!
+//! Кандидаты — отсортированные `Vec<u32>`; отрицания represented как lazy
+//! Exclude, чтобы не материализовать AllDocs.
 
 use crate::compiler::ast::{QueryExpr, Value};
 use crate::document::tokenize;
@@ -8,7 +11,6 @@ use crate::index::relation_doc::RelationDocIndex;
 use crate::index::Index;
 use crate::knowledge::entity::fold_name;
 use crate::knowledge::KnowledgeIndex;
-use std::collections::HashSet;
 
 pub struct ExecutionContext<'a> {
     pub index: &'a Index,
@@ -18,27 +20,19 @@ pub struct ExecutionContext<'a> {
 }
 
 impl<'a> ExecutionContext<'a> {
-    fn all(&self) -> HashSet<u32> {
+    fn all(&self) -> Vec<u32> {
         (0..self.index.doc_count() as u32).collect()
     }
 
-    fn posting(&self, term: &str) -> HashSet<u32> {
-        let folded = fold_name(term);
-        let mut result = HashSet::new();
-        if let Some(list) = self.index.postings().get(&folded) {
-            result.extend(list.iter().map(|posting| posting.doc_index));
-        }
-        result
+    fn posting(&self, term: &str) -> Vec<u32> {
+        self.index
+            .posting_doc_ids(&fold_name(term))
+            .unwrap_or_default()
     }
 
     fn entity_terms(&self, entity_id: u64) -> Vec<String> {
         let mut terms = Vec::new();
-        if let Some(entity) = self
-            .knowledge
-            .entities()
-            .iter()
-            .find(|item| item.id == entity_id)
-        {
+        if let Some(entity) = self.knowledge.entity_by_id(entity_id) {
             terms.extend(tokenize(&entity.canonical_name));
             for alias in &entity.aliases {
                 terms.extend(tokenize(alias));
@@ -49,17 +43,48 @@ impl<'a> ExecutionContext<'a> {
 
     fn relation_targets(&self, source: u64) -> Vec<String> {
         let mut targets = Vec::new();
-        if let Some(entity) = self
-            .knowledge
-            .entities()
-            .iter()
-            .find(|item| item.id == source)
-        {
+        if let Some(entity) = self.knowledge.entity_by_id(source) {
             targets.push(entity.canonical_name.clone());
             targets.extend(entity.aliases.iter().cloned());
         }
         targets
     }
+}
+
+fn intersect(mut left: Vec<u32>, right: &[u32]) -> Vec<u32> {
+    left.retain(|doc| right.binary_search(doc).is_ok());
+    left
+}
+
+fn union(left: Vec<u32>, right: Vec<u32>) -> Vec<u32> {
+    let mut result = Vec::with_capacity(left.len() + right.len());
+    let (mut i, mut j) = (0usize, 0usize);
+    while i < left.len() && j < right.len() {
+        match left[i].cmp(&right[j]) {
+            std::cmp::Ordering::Less => {
+                result.push(left[i]);
+                i += 1;
+            }
+            std::cmp::Ordering::Greater => {
+                result.push(right[j]);
+                j += 1;
+            }
+            std::cmp::Ordering::Equal => {
+                result.push(left[i]);
+                i += 1;
+                j += 1;
+            }
+        }
+    }
+    result.extend_from_slice(&left[i..]);
+    result.extend_from_slice(&right[j..]);
+    result
+}
+
+fn allowed_from_excluded(all: Vec<u32>, excluded: &[u32]) -> Vec<u32> {
+    all.into_iter()
+        .filter(|doc| excluded.binary_search(doc).is_err())
+        .collect()
 }
 
 /// Преобразование логического AST в физический план.
@@ -77,10 +102,7 @@ pub fn ast_to_plan(expr: &QueryExpr) -> PhysicalPlan {
             PhysicalPlan::Intersection(parts.iter().map(ast_to_plan).collect())
         }
         QueryExpr::Or(parts) => PhysicalPlan::Union(parts.iter().map(ast_to_plan).collect()),
-        QueryExpr::Not(inner) => PhysicalPlan::Difference(
-            Box::new(PhysicalPlan::AllDocs),
-            Box::new(ast_to_plan(inner)),
-        ),
+        QueryExpr::Not(inner) => PhysicalPlan::Exclude(Box::new(ast_to_plan(inner))),
         QueryExpr::Filter(constraint) => match constraint {
             crate::compiler::ast::Constraint::AttributeEquals(key, value) => {
                 PhysicalPlan::AttributeScan(key.clone(), Predicate::Equals(value.clone()))
@@ -100,112 +122,134 @@ pub fn ast_to_plan(expr: &QueryExpr) -> PhysicalPlan {
                 "brand".to_string(),
                 Predicate::Equals(Value::Text(brand.clone())),
             ),
-            crate::compiler::ast::Constraint::ExcludeBrand(brand) => PhysicalPlan::Difference(
-                Box::new(PhysicalPlan::AllDocs),
-                Box::new(PhysicalPlan::AttributeScan(
+            crate::compiler::ast::Constraint::ExcludeBrand(brand) => {
+                PhysicalPlan::Exclude(Box::new(PhysicalPlan::AttributeScan(
                     "brand".to_string(),
                     Predicate::Equals(Value::Text(brand.clone())),
-                )),
-            ),
+                )))
+            }
         },
         QueryExpr::Relation(query) => PhysicalPlan::RelationLookup(query.source, query.relation),
     }
 }
 
-/// Исполняет физический план, не перебирая каталог целиком.
-pub fn evaluate_plan(plan: &PhysicalPlan, ctx: &ExecutionContext<'_>) -> CandidateSet {
-    let docs = match plan {
+fn evaluate_part(plan: &PhysicalPlan, ctx: &ExecutionContext<'_>) -> CandidateSet {
+    let result = match plan {
         PhysicalPlan::AllDocs => ctx.all(),
         PhysicalPlan::PostingScan(term) => ctx.posting(term),
         PhysicalPlan::EntityScan(id) => {
-            let mut result = HashSet::new();
+            let mut docs = Vec::new();
             for term in ctx.entity_terms(*id) {
-                result.extend(ctx.posting(&term));
+                docs = union(docs, ctx.posting(&term));
             }
-            result
+            docs
         }
         PhysicalPlan::AttributeScan(key, predicate) => {
-            let docs = match predicate {
+            let mut docs = match predicate {
                 Predicate::Equals(value) => ctx.attributes.equals(key, value),
                 Predicate::InRange(range) => ctx.attributes.in_range(key, range),
                 Predicate::Present => ctx.attributes.present(key),
             };
-            docs.into_iter().collect()
+            docs.sort_unstable();
+            docs.dedup();
+            docs
         }
         PhysicalPlan::RelationLookup(source, relation) => {
             let targets = ctx.relation_targets(*source);
-            let docs = if targets.is_empty() {
+            let mut docs = if targets.is_empty() {
                 ctx.relations.all_with_relation(*relation)
             } else {
                 ctx.relations.lookup(*relation, &targets)
             };
-            docs.into_iter().collect()
+            docs.sort_unstable();
+            docs.dedup();
+            docs
+        }
+        PhysicalPlan::Exclude(inner) => {
+            let inner = evaluate_part(inner, ctx);
+            return CandidateSet {
+                docs: inner.docs,
+                excluded: !inner.excluded,
+            };
         }
         PhysicalPlan::Intersection(parts) => {
-            let mut result: Option<HashSet<u32>> = None;
+            let mut excluded = Vec::new();
+            let mut sets = Vec::new();
             for part in parts {
-                let set = evaluate_plan(part, ctx).docs;
-                result = Some(match result {
-                    Some(previous) => previous.intersection(&set).copied().collect(),
-                    None => set,
-                });
+                let candidate = evaluate_part(part, ctx);
+                if candidate.excluded {
+                    excluded = union(excluded, candidate.docs);
+                } else {
+                    sets.push(candidate.docs);
+                }
             }
-            result.unwrap_or_else(|| ctx.all())
+            if sets.is_empty() {
+                return CandidateSet {
+                    docs: excluded,
+                    excluded: true,
+                };
+            }
+            sets.sort_by_key(Vec::len);
+            let mut docs = sets[0].clone();
+            for right in sets.iter().skip(1) {
+                docs = intersect(docs, right);
+                if docs.is_empty() {
+                    break;
+                }
+            }
+            docs.retain(|doc| excluded.binary_search(doc).is_err());
+            docs
         }
         PhysicalPlan::Union(parts) => {
-            let mut result = HashSet::new();
+            let mut docs = Vec::new();
             for part in parts {
-                result.extend(evaluate_plan(part, ctx).docs);
+                let candidate = evaluate_part(part, ctx);
+                let part_docs = if candidate.excluded {
+                    allowed_from_excluded(ctx.all(), &candidate.docs)
+                } else {
+                    candidate.docs
+                };
+                docs = union(docs, part_docs);
             }
-            result
+            docs
         }
         PhysicalPlan::Difference(left, right) => {
-            let left = evaluate_plan(left, ctx).docs;
-            let right = evaluate_plan(right, ctx).docs;
-            left.difference(&right).copied().collect()
+            let left = evaluate_part(left, ctx);
+            let right = evaluate_part(right, ctx);
+            let docs = if right.excluded {
+                // L \ (All \ X) = L ∩ X
+                left.docs
+                    .into_iter()
+                    .filter(|doc| right.docs.binary_search(doc).is_ok())
+                    .collect()
+            } else {
+                left.docs
+                    .into_iter()
+                    .filter(|doc| right.docs.binary_search(doc).is_err())
+                    .collect()
+            };
+            if left.excluded {
+                return CandidateSet {
+                    docs,
+                    excluded: true,
+                };
+            }
+            docs
         }
     };
-    CandidateSet { docs }
+    CandidateSet {
+        docs: result,
+        excluded: false,
+    }
 }
 
-/// Эталонное рекурсивное исполнение логического AST.
+pub fn evaluate_plan(plan: &PhysicalPlan, ctx: &ExecutionContext<'_>) -> CandidateSet {
+    evaluate_part(plan, ctx)
+}
+
+/// Эталон по физическому плану; независимый перебор — `execution::reference`.
 pub fn evaluate_ast(expr: &QueryExpr, ctx: &ExecutionContext<'_>) -> CandidateSet {
-    match expr {
-        QueryExpr::Entity(id) => {
-            let mut result = HashSet::new();
-            for term in ctx.entity_terms(*id) {
-                result.extend(ctx.posting(&term));
-            }
-            CandidateSet { docs: result }
-        }
-        QueryExpr::And(parts) => {
-            let mut result: Option<HashSet<u32>> = None;
-            for part in parts {
-                let set = evaluate_ast(part, ctx).docs;
-                result = Some(match result {
-                    Some(previous) => previous.intersection(&set).copied().collect(),
-                    None => set,
-                });
-            }
-            CandidateSet {
-                docs: result.unwrap_or_else(|| ctx.all()),
-            }
-        }
-        QueryExpr::Or(parts) => {
-            let mut result = HashSet::new();
-            for part in parts {
-                result.extend(evaluate_ast(part, ctx).docs);
-            }
-            CandidateSet { docs: result }
-        }
-        QueryExpr::Not(inner) => {
-            let excluded = evaluate_ast(inner, ctx).docs;
-            CandidateSet {
-                docs: ctx.all().difference(&excluded).copied().collect(),
-            }
-        }
-        _ => evaluate_plan(&ast_to_plan(expr), ctx),
-    }
+    evaluate_plan(&ast_to_plan(expr), ctx)
 }
 
 #[cfg(test)]
@@ -213,7 +257,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn difference_and_union_are_basic_set_operations() {
+    fn exclude_does_not_materialize_all_docs() {
         let index = Index::default();
         let attributes = AttributeIndex::default();
         let relations = RelationDocIndex::default();
@@ -224,10 +268,9 @@ mod tests {
             relations: &relations,
             knowledge: &knowledge,
         };
-        let plan = PhysicalPlan::Difference(
-            Box::new(PhysicalPlan::AllDocs),
-            Box::new(PhysicalPlan::PostingScan("missing".to_string())),
-        );
-        assert_eq!(evaluate_plan(&plan, &ctx).len(), 0);
+        let plan = PhysicalPlan::Exclude(Box::new(PhysicalPlan::PostingScan("x".to_string())));
+        let candidate = evaluate_plan(&plan, &ctx);
+        assert!(candidate.excluded);
+        assert!(candidate.docs.is_empty());
     }
 }

@@ -1,7 +1,8 @@
-use ear_search::api::SearchEngine;
+use ear_search::api::{SearchEngine, SearchFilters};
 use ear_search::compiler::ast::QueryExpr;
 use ear_search::document::{AttributeValue, Document};
 use ear_search::execution::eval::{ast_to_plan, evaluate_ast, evaluate_plan, ExecutionContext};
+use ear_search::index::numeric::NumericRange;
 use ear_search::language::Context;
 use ear_search::ranking::{evidence_score, explain, EvidenceFeatures, RankingWeights};
 use std::path::PathBuf;
@@ -67,6 +68,130 @@ fn nested_and_or_executes_recursively_not_as_flat_terms() {
     assert!(logical.contains(&2), "OR C must match doc id 3 (index 2)");
     assert!(!logical.contains(&0), "A alone must not match");
     assert!(!logical.contains(&1), "B alone must not match");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn double_exclude_is_not_inverted() {
+    use ear_search::execution::plan::PhysicalPlan;
+    let path = scratch("double-exclude");
+    let engine = SearchEngine::open_or_build(&path, vec![doc(1, "alpha", "cat")]).unwrap();
+    let ctx = ExecutionContext {
+        index: engine.index(),
+        attributes: engine.attribute_index(),
+        relations: engine.relation_doc_index(),
+        knowledge: engine.knowledge(),
+    };
+    let plan = PhysicalPlan::Exclude(Box::new(PhysicalPlan::Exclude(Box::new(
+        PhysicalPlan::PostingScan("alpha".to_string()),
+    ))));
+    let candidate = evaluate_plan(&plan, &ctx);
+    assert!(!candidate.excluded);
+    assert_eq!(candidate.docs, vec![0]);
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn negation_only_with_impossible_filter_returns_nothing() {
+    let path = scratch("not-filter");
+    let engine =
+        SearchEngine::open_or_build(&path, vec![doc(1, "alpha", "cat"), doc(2, "beta", "cat")])
+            .unwrap();
+    let filters = SearchFilters {
+        price: Some(NumericRange {
+            min: 1000.0,
+            max: 2000.0,
+        }),
+        categories: Vec::new(),
+    };
+    let hits = engine.search_intelligent_with("не qqqq", Context::default(), &filters, 10);
+    assert!(hits.is_empty(), "hard filter bypassed: {hits:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn multiple_negations_only_keep_all_remaining_docs() {
+    let path = scratch("not-only");
+    let engine = SearchEngine::open_or_build(
+        &path,
+        vec![
+            doc(1, "alpha", "cat"),
+            doc(2, "beta", "cat"),
+            doc(3, "gamma", "cat"),
+        ],
+    )
+    .unwrap();
+    let hits = engine.search_intelligent("не qqqq не wwww", Context::default());
+    assert_eq!(hits.len(), 3, "hits: {hits:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn not_compiles_to_lazy_exclude() {
+    use ear_search::execution::plan::PhysicalPlan;
+    let plan = ast_to_plan(&QueryExpr::Not(Box::new(QueryExpr::Term("память".into()))));
+    assert!(matches!(plan, PhysicalPlan::Exclude(_)));
+}
+
+#[test]
+fn independent_reference_matches_physical_plan() {
+    use ear_search::compiler::ast::{Constraint, Range};
+    use ear_search::execution::reference::evaluate_reference;
+    let path = scratch("reference");
+    let engine = SearchEngine::open_or_build(
+        &path,
+        vec![
+            doc(1, "Сервер DDR5", "Серверы"),
+            doc(2, "Модуль памяти DDR5", "Память"),
+            doc(3, "Сервер или память", "Серверы"),
+        ],
+    )
+    .unwrap();
+    let ctx = ExecutionContext {
+        index: engine.index(),
+        attributes: engine.attribute_index(),
+        relations: engine.relation_doc_index(),
+        knowledge: engine.knowledge(),
+    };
+    let expressions = vec![
+        QueryExpr::Term("сервер".into()),
+        QueryExpr::And(vec![
+            QueryExpr::Term("сервер".into()),
+            QueryExpr::Term("ddr5".into()),
+        ]),
+        QueryExpr::Or(vec![
+            QueryExpr::Term("сервер".into()),
+            QueryExpr::Term("память".into()),
+        ]),
+        QueryExpr::Not(Box::new(QueryExpr::Term("память".into()))),
+        QueryExpr::Phrase(vec!["сервер".into(), "или".into(), "память".into()]),
+        QueryExpr::Filter(Constraint::Category("Серверы".into())),
+        QueryExpr::Filter(Constraint::AttributeRange(
+            "price".into(),
+            Range {
+                min: 0.0,
+                max: 300000.0,
+            },
+        )),
+    ];
+    for expr in expressions {
+        let candidate = evaluate_plan(&ast_to_plan(&expr), &ctx);
+        let doc_indices: Vec<u32> = if candidate.excluded {
+            (0..engine.index().doc_count() as u32)
+                .filter(|index| candidate.docs.binary_search(index).is_err())
+                .collect()
+        } else {
+            candidate.docs
+        };
+        let physical: Vec<u64> = doc_indices
+            .iter()
+            .map(|&index| engine.index().doc_ids()[index as usize])
+            .collect();
+        let reference = evaluate_reference(&expr, engine.documents(), &[]);
+        let mut physical = physical;
+        physical.sort_unstable();
+        assert_eq!(physical, reference, "expr: {expr:?}");
+    }
     std::fs::remove_file(&path).unwrap();
 }
 

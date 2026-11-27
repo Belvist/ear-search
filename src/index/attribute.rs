@@ -22,6 +22,10 @@ pub struct AttributeIndex {
 }
 
 impl AttributeIndex {
+    pub fn key_matches(name: &str, key: &str) -> bool {
+        canonical_key(name) == canonical_key(key)
+    }
+
     pub fn build(documents: &[Document]) -> Self {
         let mut index = Self::default();
         for (doc_index, document) in documents.iter().enumerate() {
@@ -104,11 +108,11 @@ impl AttributeIndex {
         self.numbers
             .get(&canonical_key(key))
             .map(|values| {
-                values
-                    .iter()
-                    .filter(|(value, _)| range.contains(*value))
-                    .map(|(_, doc)| *doc)
-                    .collect()
+                // values отсортированы по (value, doc): бинарные границы вместо
+                // линейного перебора всего диапазона.
+                let start = values.partition_point(|(value, _)| *value < range.min);
+                let end = values.partition_point(|(value, _)| *value <= range.max);
+                values[start..end].iter().map(|(_, doc)| *doc).collect()
             })
             .unwrap_or_default()
     }

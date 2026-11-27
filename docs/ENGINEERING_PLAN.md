@@ -49,9 +49,10 @@ Knowledge Engine, фильтрация внутри исполнителя, пл
 Evidence Ranking, обучение коэффициентов, рекомендации, автоподсказки.
 Критерий: измеримое улучшение качества относительно baseline на отложенной
 выборке. **Технически реализовано** (Execution V2, 11 признаков, Pairwise
-Linear Ranker, Suggest trie,Relation-based Recommendations), но **гейт не
-пройден**: улучшение качества на реальных данных не измерялось, цели P95 не
-достигнуты. Подробности — ADR-0006.
+Linear Ranker, Suggest trie, Relation-based Recommendations). Performance
+Recovery по профилю дал 5,5× на 1M (p95 1037 → 189 мс), но **гейт не пройден**:
+цель ≤10 мс и качество на реальных данных не достигнуты. Подробности —
+ADR-0006 и ADR-0007.
 
 ## 5. Product & Evaluation
 

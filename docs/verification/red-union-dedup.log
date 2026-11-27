@@ -1,0 +1,25 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.73s
+     Running tests/block4.rs (target/debug/build/ear-search/ab08dd6674dd7afa/out/block4-ab08dd6674dd7afa)
+
+running 1 test
+test independent_reference_matches_physical_plan ... FAILED
+
+failures:
+
+---- independent_reference_matches_physical_plan stdout ----
+
+thread 'independent_reference_matches_physical_plan' (45138594) panicked at tests/block4.rs:123:9:
+assertion `left == right` failed: expr: Or([Term("сервер"), Term("память")])
+  left: [1, 2, 3, 3]
+ right: [1, 2, 3]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    independent_reference_matches_physical_plan
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--test block4`
+EXIT=101

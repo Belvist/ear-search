@@ -14,7 +14,22 @@ use std::time::Instant;
 
 const SEED: u64 = 0xB10C_4EFA_2026_1127;
 /// Ограниченное число повторов: 1M документов должны уложиться в ~10 минут.
-const QUERIES_PER_CASE: usize = 9;
+/// Старый сценарий сохраняется по умолчанию (9 повторов, без разогрева),
+/// чтобы результаты "до/после" были прямо сравнимы. Расширенный сценарий
+/// включается переменными EAR_BENCH_REPEATS / EAR_BENCH_WARMUP.
+fn bench_repeats() -> usize {
+    std::env::var("EAR_BENCH_REPEATS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(9)
+}
+
+fn bench_warmup() -> usize {
+    std::env::var("EAR_BENCH_WARMUP")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0)
+}
 const TOP_K: usize = 20;
 const CATEGORIES: usize = 8;
 const BRANDS: &[&str] = &["Kingston", "Dell", "VMware", "Samsung", "HPE"];
@@ -318,7 +333,9 @@ fn main() {
     let context = Context { price: true };
     let levels = [Selectivity::Broad, Selectivity::Medium, Selectivity::Narrow];
     let cases = cases();
-    let queries_total = cases.len() * levels.len() * QUERIES_PER_CASE;
+    let repeats = bench_repeats();
+    let warmup = bench_warmup();
+    let queries_total = cases.len() * levels.len() * repeats;
     let mut all_timings = Vec::with_capacity(queries_total);
     let mut global_ok = true;
 
@@ -336,7 +353,7 @@ fn main() {
     .unwrap();
     writeln!(
         &mut report,
-        "queries_total={queries_total} queries_per_case={QUERIES_PER_CASE} top_k={TOP_K} context.price=true levels=broad,medium,narrow percentile=nearest-rank repeats=identical-query p95_p99_identical_by_design=true"
+        "queries_total={queries_total} queries_per_case={repeats} warmup_per_case={warmup} top_k={TOP_K} context.price=true levels=broad,medium,narrow percentile=nearest-rank repeats=identical-query p95_p99_identical_by_design=true cache=disabled"
     )
     .unwrap();
     writeln!(
@@ -354,10 +371,17 @@ fn main() {
             } else {
                 "search_intelligent"
             };
-            let mut timings = Vec::with_capacity(QUERIES_PER_CASE);
+            for _ in 0..warmup {
+                let warmed = match &filters {
+                    Some(filters) => engine.search_intelligent_with(query, context, filters, TOP_K),
+                    None => engine.search_intelligent(query, context),
+                };
+                black_box(warmed);
+            }
+            let mut timings = Vec::with_capacity(repeats);
             let mut nonempty = 0usize;
             let mut filters_ok = true;
-            for _ in 0..QUERIES_PER_CASE {
+            for _ in 0..repeats {
                 let started = Instant::now();
                 let hits = match &filters {
                     Some(filters) => engine.search_intelligent_with(query, context, filters, TOP_K),
@@ -384,7 +408,7 @@ fn main() {
                 &mut report,
                 "workload={name} selectivity={} api={api} queries={} p50_ns={:.0} p95_ns={:.0} p99_ns={:.0} nonempty_queries={nonempty} checks_evaluated={} filters_never_violated={filters_ok}",
                 level.as_str(),
-                QUERIES_PER_CASE,
+                repeats,
                 percentile(&timings, 50),
                 percentile(&timings, 95),
                 percentile(&timings, 99),

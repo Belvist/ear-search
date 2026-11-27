@@ -1,0 +1,3 @@
+DATASET=synthetic NOT softline-feed
+documents=100000 queries=50 threads=1 layer=in-process
+api=search_evidence p50_ns=2350042 p95_ns=4230459 p99_ns=4700583 explanation_features=11
