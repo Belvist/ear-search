@@ -8,7 +8,8 @@ use crate::compression::{
 };
 use crate::document::{tokenize, Document};
 use crate::execution::topk::{select_top_k, HeapItem};
-use std::collections::{BTreeMap, HashSet};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap, HashSet};
 use std::fmt;
 
 pub mod attribute;
@@ -35,6 +36,14 @@ pub struct Posting {
     pub contribution: f32,
 }
 
+/// Горячее SoA-представление posting list: только doc_id и вклад BM25F.
+/// Позиции и field_tf остаются в холодных `Posting` и в дисковом формате.
+#[derive(Clone, Debug, Default)]
+pub struct HotPostings {
+    pub doc_ids: Vec<u32>,
+    pub contributions: Vec<f32>,
+}
+
 /// Инвертированный индекс с позициями и раздельной статистикой полей.
 #[derive(Clone, Debug)]
 pub struct Index {
@@ -44,6 +53,7 @@ pub struct Index {
     avg_field_len: [f64; FIELD_COUNT],
     params: Bm25fParams,
     fingerprint: Option<u64>,
+    hot: BTreeMap<String, HotPostings>,
 }
 
 /// Результат поиска с оценкой BM25F.
@@ -139,6 +149,7 @@ impl Default for Index {
             avg_field_len: [1.0; FIELD_COUNT],
             params: Bm25fParams::default(),
             fingerprint: None,
+            hot: BTreeMap::new(),
         }
     }
 }
@@ -209,9 +220,34 @@ impl Index {
             avg_field_len,
             params,
             fingerprint: Some(crate::document::documents_fingerprint(documents)),
+            hot: BTreeMap::new(),
         };
         index.recompute_contributions();
+        index.rebuild_hot();
         index
+    }
+
+    fn rebuild_hot(&mut self) {
+        self.hot = self
+            .postings
+            .iter()
+            .map(|(term, postings)| {
+                (
+                    term.clone(),
+                    HotPostings {
+                        doc_ids: postings.iter().map(|p| p.doc_index).collect(),
+                        contributions: postings.iter().map(|p| p.contribution).collect(),
+                    },
+                )
+            })
+            .collect();
+    }
+
+    /// Горячие массивы для DAAT: doc_id и вклад без позиций и field_tf.
+    pub fn hot_slice(&self, term: &str) -> Option<(&[u32], &[f32])> {
+        self.hot
+            .get(term)
+            .map(|hot| (hot.doc_ids.as_slice(), hot.contributions.as_slice()))
     }
 
     fn recompute_contributions(&mut self) {
@@ -439,34 +475,68 @@ impl Index {
             return Vec::new();
         }
         lists.sort_by_key(Vec::len);
+        let shortest = lists[0].len();
+        let longest = lists[lists.len() - 1].len();
         let mut result = lists[0].clone();
-        for other in lists.iter().skip(1) {
-            result.retain(|doc| other.binary_search(doc).is_ok());
-            if result.is_empty() {
-                break;
+        if longest <= shortest.saturating_mul(4) {
+            // Сравнимые длины: линейное двух указателей дешевле бинарных поисков.
+            for other in lists.iter().skip(1) {
+                let mut merged = Vec::new();
+                let (mut i, mut j) = (0usize, 0usize);
+                while i < result.len() && j < other.len() {
+                    match result[i].cmp(&other[j]) {
+                        std::cmp::Ordering::Less => {
+                            // result[i] отсутствует в other — отбрасываем.
+                            i += 1;
+                        }
+                        std::cmp::Ordering::Greater => j += 1,
+                        std::cmp::Ordering::Equal => {
+                            merged.push(result[i]);
+                            i += 1;
+                            j += 1;
+                        }
+                    }
+                }
+                result = merged;
+                if result.is_empty() {
+                    break;
+                }
+            }
+        } else {
+            // Сильно различающиеся списки: galloping/binary search по короткому.
+            for other in lists.iter().skip(1) {
+                result.retain(|doc| other.binary_search(doc).is_ok());
+                if result.is_empty() {
+                    break;
+                }
             }
         }
         result
     }
 
-    /// Объединение posting lists в отсортированный список без HashSet.
+    /// K-way merge отсортированных posting lists без сортировки результата.
     pub fn union_term_lists(&self, terms: &[String]) -> Vec<u32> {
-        let mut lists: Vec<Vec<u32>> = terms
+        let lists: Vec<Vec<u32>> = terms
             .iter()
             .filter_map(|term| self.postings.get(term))
             .map(|list| list.iter().map(|posting| posting.doc_index).collect())
             .collect();
-        lists.sort_by_key(Vec::len);
-        let mut result: Vec<u32> = lists.first().cloned().unwrap_or_default();
-        for other in lists.iter().skip(1) {
-            for doc in other.iter().copied() {
-                if result.binary_search(&doc).is_err() {
-                    result.push(doc);
-                }
+        let mut heap: BinaryHeap<Reverse<(u32, usize, usize)>> = BinaryHeap::new();
+        for (index, list) in lists.iter().enumerate() {
+            if let Some(&doc) = list.first() {
+                heap.push(Reverse((doc, index, 0usize)));
             }
         }
-        result.sort_unstable();
-        result.dedup();
+        let mut result: Vec<u32> = Vec::new();
+        while let Some(Reverse((doc, list_index, position))) = heap.pop() {
+            if result.last() != Some(&doc) {
+                result.push(doc);
+            }
+            let next = position + 1;
+            if let Some(&next_doc) = lists[list_index].get(next) {
+                heap.push(Reverse((next_doc, list_index, next)));
+            }
+        }
         result
     }
 
@@ -648,13 +718,16 @@ impl Index {
         if cursor != data.len() {
             return Err(IndexError::TrailingBytes);
         }
-        Ok(Self {
+        let mut index = Self {
             postings,
             doc_ids,
             doc_len,
             avg_field_len,
             params,
             fingerprint: Some(fingerprint),
-        })
+            hot: BTreeMap::new(),
+        };
+        index.rebuild_hot();
+        Ok(index)
     }
 }

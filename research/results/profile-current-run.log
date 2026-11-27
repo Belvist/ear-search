@@ -1,0 +1,7 @@
+    Finished `release` profile [optimized] target(s) in 0.04s
+     Running `target/release/examples/profile_block4`
+DATASET=synthetic NOT softline-feed
+N=100000 seed=12757658680621928743 queries=1000000 top_k=20 threads=1 layer=in-process
+generation_ms=75 build_ms=1830 build_includes_snapshot_io=true
+query_cases=5 query_wall_min_secs=25 query_cap=5000000 count_allocations=false
+PROFILE_READY pid=63175

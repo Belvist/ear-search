@@ -1,43 +1,43 @@
 DATASET=synthetic NOT softline-feed
 documents=100000 seed=12757658680621928743 threads=1 layer=in-process
-generation_ms=89 build_ms=3944 build_includes_snapshot_io=true index_bytes=12884093
+generation_ms=75 build_ms=1982 build_includes_snapshot_io=true index_bytes=12884093
 queries_total=324 queries_per_case=9 warmup_per_case=0 top_k=20 context.price=true levels=broad,medium,narrow percentile=nearest-rank repeats=identical-query p95_p99_identical_by_design=true cache=disabled
 filters_checked=api_price_and_category+query_price_memory_negation qps_includes_filter_validation=true
-workload=single_term selectivity=broad api=search_intelligent queries=9 p50_ns=6368417 p95_ns=8939917 p99_ns=8939917 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
-workload=single_term selectivity=medium api=search_intelligent_with queries=9 p50_ns=6786208 p95_ns=9395125 p99_ns=9395125 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=single_term selectivity=narrow api=search_intelligent_with queries=9 p50_ns=3102375 p95_ns=5173375 p99_ns=5173375 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=multiword selectivity=broad api=search_intelligent queries=9 p50_ns=23237833 p95_ns=25449833 p99_ns=25449833 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
-workload=multiword selectivity=medium api=search_intelligent_with queries=9 p50_ns=21773667 p95_ns=26080000 p99_ns=26080000 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=multiword selectivity=narrow api=search_intelligent_with queries=9 p50_ns=14757333 p95_ns=16431417 p99_ns=16431417 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=negation selectivity=broad api=search_intelligent queries=9 p50_ns=17215792 p95_ns=26374583 p99_ns=26374583 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=negation selectivity=medium api=search_intelligent_with queries=9 p50_ns=13684542 p95_ns=15113833 p99_ns=15113833 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=negation selectivity=narrow api=search_intelligent_with queries=9 p50_ns=9622625 p95_ns=10616042 p99_ns=10616042 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=or_words selectivity=broad api=search_intelligent queries=9 p50_ns=37633708 p95_ns=45139917 p99_ns=45139917 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
-workload=or_words selectivity=medium api=search_intelligent_with queries=9 p50_ns=43803334 p95_ns=67560417 p99_ns=67560417 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=or_words selectivity=narrow api=search_intelligent_with queries=9 p50_ns=43370250 p95_ns=155851125 p99_ns=155851125 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=price_filter selectivity=broad api=search_intelligent queries=9 p50_ns=11283000 p95_ns=20598125 p99_ns=20598125 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=price_filter selectivity=medium api=search_intelligent_with queries=9 p50_ns=10897292 p95_ns=21724333 p99_ns=21724333 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=price_filter selectivity=narrow api=search_intelligent_with queries=9 p50_ns=5602834 p95_ns=8025875 p99_ns=8025875 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=attribute_filter selectivity=broad api=search_intelligent queries=9 p50_ns=10025375 p95_ns=16057709 p99_ns=16057709 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=attribute_filter selectivity=medium api=search_intelligent_with queries=9 p50_ns=6951958 p95_ns=12553000 p99_ns=12553000 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=attribute_filter selectivity=narrow api=search_intelligent_with queries=9 p50_ns=6476333 p95_ns=10559958 p99_ns=10559958 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=typo_first_letter selectivity=broad api=search_intelligent queries=9 p50_ns=10177209 p95_ns=13020084 p99_ns=13020084 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
-workload=typo_first_letter selectivity=medium api=search_intelligent_with queries=9 p50_ns=6769000 p95_ns=7905708 p99_ns=7905708 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=typo_first_letter selectivity=narrow api=search_intelligent_with queries=9 p50_ns=2667166 p95_ns=5756042 p99_ns=5756042 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=ambiguous_slang selectivity=broad api=search_intelligent queries=9 p50_ns=12344583 p95_ns=14611208 p99_ns=14611208 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
-workload=ambiguous_slang selectivity=medium api=search_intelligent_with queries=9 p50_ns=7306250 p95_ns=8040500 p99_ns=8040500 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=ambiguous_slang selectivity=narrow api=search_intelligent_with queries=9 p50_ns=4218166 p95_ns=7662667 p99_ns=7662667 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=filter_only selectivity=broad api=search_intelligent queries=9 p50_ns=2633791 p95_ns=4449584 p99_ns=4449584 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=filter_only selectivity=medium api=search_intelligent_with queries=9 p50_ns=5516875 p95_ns=7513833 p99_ns=7513833 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=filter_only selectivity=narrow api=search_intelligent_with queries=9 p50_ns=1887625 p95_ns=2544292 p99_ns=2544292 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=relation_alternative selectivity=broad api=search_intelligent queries=9 p50_ns=3633625 p95_ns=7200750 p99_ns=7200750 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
-workload=relation_alternative selectivity=medium api=search_intelligent_with queries=9 p50_ns=2794208 p95_ns=3526500 p99_ns=3526500 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=relation_alternative selectivity=narrow api=search_intelligent_with queries=9 p50_ns=879625 p95_ns=1445375 p99_ns=1445375 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=relation_compatible selectivity=broad api=search_intelligent queries=9 p50_ns=6296417 p95_ns=7596625 p99_ns=7596625 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
-workload=relation_compatible selectivity=medium api=search_intelligent_with queries=9 p50_ns=4965208 p95_ns=5381250 p99_ns=5381250 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=relation_compatible selectivity=narrow api=search_intelligent_with queries=9 p50_ns=3052334 p95_ns=5185750 p99_ns=5185750 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=or_numeric selectivity=broad api=search_intelligent queries=9 p50_ns=2937500 p95_ns=3987167 p99_ns=3987167 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
-workload=or_numeric selectivity=medium api=search_intelligent_with queries=9 p50_ns=4165625 p95_ns=5403459 p99_ns=5403459 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-workload=or_numeric selectivity=narrow api=search_intelligent_with queries=9 p50_ns=1523291 p95_ns=2603167 p99_ns=2603167 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
-total_query_wall_ms=4025 qps=80.50 p50_ns=6877709 p95_ns=41508667 p99_ns=69290584 filters_never_violated=true
-peak_rss_bytes=175030272
+workload=single_term selectivity=broad api=search_intelligent queries=9 p50_ns=969917 p95_ns=1203792 p99_ns=1203792 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
+workload=single_term selectivity=medium api=search_intelligent_with queries=9 p50_ns=1184958 p95_ns=1315334 p99_ns=1315334 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=single_term selectivity=narrow api=search_intelligent_with queries=9 p50_ns=637750 p95_ns=666000 p99_ns=666000 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=multiword selectivity=broad api=search_intelligent queries=9 p50_ns=1936750 p95_ns=2388542 p99_ns=2388542 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
+workload=multiword selectivity=medium api=search_intelligent_with queries=9 p50_ns=2472209 p95_ns=2875583 p99_ns=2875583 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=multiword selectivity=narrow api=search_intelligent_with queries=9 p50_ns=1743333 p95_ns=2041125 p99_ns=2041125 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=negation selectivity=broad api=search_intelligent queries=9 p50_ns=3925625 p95_ns=4122709 p99_ns=4122709 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=negation selectivity=medium api=search_intelligent_with queries=9 p50_ns=3889042 p95_ns=4330125 p99_ns=4330125 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=negation selectivity=narrow api=search_intelligent_with queries=9 p50_ns=2812541 p95_ns=3062541 p99_ns=3062541 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=or_words selectivity=broad api=search_intelligent queries=9 p50_ns=7221417 p95_ns=7937333 p99_ns=7937333 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
+workload=or_words selectivity=medium api=search_intelligent_with queries=9 p50_ns=6477209 p95_ns=7509167 p99_ns=7509167 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=or_words selectivity=narrow api=search_intelligent_with queries=9 p50_ns=5200750 p95_ns=5413375 p99_ns=5413375 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=price_filter selectivity=broad api=search_intelligent queries=9 p50_ns=922042 p95_ns=952292 p99_ns=952292 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=price_filter selectivity=medium api=search_intelligent_with queries=9 p50_ns=1576959 p95_ns=1712500 p99_ns=1712500 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=price_filter selectivity=narrow api=search_intelligent_with queries=9 p50_ns=1199917 p95_ns=1340750 p99_ns=1340750 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=attribute_filter selectivity=broad api=search_intelligent queries=9 p50_ns=1995333 p95_ns=2165709 p99_ns=2165709 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=attribute_filter selectivity=medium api=search_intelligent_with queries=9 p50_ns=2195209 p95_ns=2279083 p99_ns=2279083 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=attribute_filter selectivity=narrow api=search_intelligent_with queries=9 p50_ns=1641458 p95_ns=1918334 p99_ns=1918334 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=typo_first_letter selectivity=broad api=search_intelligent queries=9 p50_ns=845917 p95_ns=956167 p99_ns=956167 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
+workload=typo_first_letter selectivity=medium api=search_intelligent_with queries=9 p50_ns=1291917 p95_ns=1842917 p99_ns=1842917 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=typo_first_letter selectivity=narrow api=search_intelligent_with queries=9 p50_ns=766625 p95_ns=976125 p99_ns=976125 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=ambiguous_slang selectivity=broad api=search_intelligent queries=9 p50_ns=1929542 p95_ns=2958375 p99_ns=2958375 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
+workload=ambiguous_slang selectivity=medium api=search_intelligent_with queries=9 p50_ns=1889959 p95_ns=2898333 p99_ns=2898333 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=ambiguous_slang selectivity=narrow api=search_intelligent_with queries=9 p50_ns=1179167 p95_ns=1413917 p99_ns=1413917 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=filter_only selectivity=broad api=search_intelligent queries=9 p50_ns=939583 p95_ns=952584 p99_ns=952584 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=filter_only selectivity=medium api=search_intelligent_with queries=9 p50_ns=1587583 p95_ns=1685083 p99_ns=1685083 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=filter_only selectivity=narrow api=search_intelligent_with queries=9 p50_ns=423583 p95_ns=435750 p99_ns=435750 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=relation_alternative selectivity=broad api=search_intelligent queries=9 p50_ns=299250 p95_ns=329375 p99_ns=329375 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
+workload=relation_alternative selectivity=medium api=search_intelligent_with queries=9 p50_ns=833709 p95_ns=962042 p99_ns=962042 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=relation_alternative selectivity=narrow api=search_intelligent_with queries=9 p50_ns=324417 p95_ns=372042 p99_ns=372042 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=relation_compatible selectivity=broad api=search_intelligent queries=9 p50_ns=727500 p95_ns=826542 p99_ns=826542 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
+workload=relation_compatible selectivity=medium api=search_intelligent_with queries=9 p50_ns=1164125 p95_ns=1201166 p99_ns=1201166 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=relation_compatible selectivity=narrow api=search_intelligent_with queries=9 p50_ns=741167 p95_ns=926750 p99_ns=926750 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=or_numeric selectivity=broad api=search_intelligent queries=9 p50_ns=1750292 p95_ns=2229875 p99_ns=2229875 nonempty_queries=9 checks_evaluated=false filters_never_violated=true
+workload=or_numeric selectivity=medium api=search_intelligent_with queries=9 p50_ns=1308917 p95_ns=1372333 p99_ns=1372333 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+workload=or_numeric selectivity=narrow api=search_intelligent_with queries=9 p50_ns=492542 p95_ns=557250 p99_ns=557250 nonempty_queries=9 checks_evaluated=true filters_never_violated=true
+total_query_wall_ms=618 qps=524.19 p50_ns=1372333 p95_ns=6283666 p99_ns=7305583 filters_never_violated=true
+peak_rss_bytes=230834176

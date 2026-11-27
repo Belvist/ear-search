@@ -64,7 +64,10 @@ top_k=20. Финальный прогон: глобальный p95 4,11 мс (1
 с разогревом и 30 повторами: `block4-expanded-*.txt`. Реальный CPU-профиль:
 `research/results/profile-summary.txt`; ~40% времени уходило в HashSet
 evaluator, устранено. Evidence Ranking измерен отдельно: p95 1,20 мс (10k)
-и 4,23 мс (100k). Цели ≤0,3 / ≤1 / ≤10 мс не достигнуты.
+и 4,23 мс (100k). Затем DAAT + SoA дали p95 0,51 / 6,28 / 66,3 мс и p99 0,60 / 7,31 /
+70,6 мс (`block4-before-daat-*.txt`, `block4-*.txt`); профиль до/после —
+`profile-current-sample.txt` и `profile-after-daat-sample.txt`.
+Цели ≤0,3 / ≤1 / ≤10 мс не достигнуты.
 
 ## Участники сравнения (только на стенде, не внутри ядра)
 

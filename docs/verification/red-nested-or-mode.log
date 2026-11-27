@@ -1,0 +1,32 @@
+   Compiling ear-search v0.1.0 (<repo>)
+warning: function `positive_daat_mode` is never used
+   --> src/api.rs:628:4
+    |
+628 | fn positive_daat_mode(expr: &QueryExpr) -> DaatMode {
+    |    ^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `ear-search` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.16s
+     Running tests/block4.rs (target/debug/build/ear-search/ab08dd6674dd7afa/out/block4-ab08dd6674dd7afa)
+
+running 1 test
+test or_inside_and_with_filter_keeps_all_branches ... FAILED
+
+failures:
+
+---- or_inside_and_with_filter_keeps_all_branches stdout ----
+
+thread 'or_inside_and_with_filter_keeps_all_branches' (45569715) panicked at tests/block4.rs:88:5:
+hits: [Hit { doc_id: 3, score: 0.24014784 }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    or_inside_and_with_filter_keeps_all_branches
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 14 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--test block4`
+EXIT=101

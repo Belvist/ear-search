@@ -6,6 +6,7 @@ use crate::compiler::ast::{
 };
 use crate::compiler::compile as compile_query;
 use crate::document::{self, documents_fingerprint, Document};
+use crate::execution::daat::{search_daat_with_stats, DaatMode, DaatStats};
 use crate::execution::eval::{ast_to_plan, evaluate_plan, ExecutionContext};
 use crate::execution::wand::search_wand_allowed;
 use crate::index::attribute::AttributeIndex;
@@ -250,6 +251,16 @@ impl SearchEngine {
     }
 
     pub fn search_intelligent_k(&self, raw_query: &str, context: Context, k: usize) -> Vec<Hit> {
+        self.search_intelligent_impl(raw_query, context, k, None).0
+    }
+
+    /// Счётчики посещённых postings и вычисленных оценок для текущего запроса.
+    pub fn search_intelligent_k_with_stats(
+        &self,
+        raw_query: &str,
+        context: Context,
+        k: usize,
+    ) -> (Vec<Hit>, DaatStats) {
         self.search_intelligent_impl(raw_query, context, k, None)
     }
 
@@ -262,6 +273,7 @@ impl SearchEngine {
         k: usize,
     ) -> Vec<Hit> {
         self.search_intelligent_impl(raw_query, context, k, self.allowed_doc_indices(filters))
+            .0
     }
 
     fn search_intelligent_impl(
@@ -270,9 +282,10 @@ impl SearchEngine {
         context: Context,
         k: usize,
         base_allowed: Option<HashSet<u32>>,
-    ) -> Vec<Hit> {
+    ) -> (Vec<Hit>, DaatStats) {
         let compiled = self.compile(raw_query, context);
         let mut best: BTreeMap<u64, f32> = BTreeMap::new();
+        let mut total_stats = DaatStats::default();
         let base_sorted: Option<Vec<u32>> = base_allowed.as_ref().map(|set| {
             let mut values: Vec<u32> = set.iter().copied().collect();
             values.sort_unstable();
@@ -318,10 +331,21 @@ impl SearchEngine {
                 if let Some(base) = &base_sorted {
                     allowed.retain(|doc| base.binary_search(doc).is_ok());
                 }
-                for hit in
-                    self.index
-                        .search_top_k_sorted(&terms, k, Some(&allowed), excluded.as_deref())
-                {
+                let daat_mode = match mode {
+                    FastMode::And => DaatMode::And,
+                    FastMode::Or => DaatMode::Or,
+                };
+                let (hits, stats) = search_daat_with_stats(
+                    &self.index,
+                    &terms,
+                    k,
+                    daat_mode,
+                    Some(&allowed),
+                    excluded.as_deref(),
+                );
+                total_stats.postings_visited += stats.postings_visited;
+                total_stats.scores_computed += stats.scores_computed;
+                for hit in hits {
                     let score = hit.score * weight;
                     let entry = best.entry(hit.doc_id).or_insert(f32::NEG_INFINITY);
                     if score > *entry {
@@ -375,10 +399,18 @@ impl SearchEngine {
             } else {
                 Some(allowed.as_slice())
             };
-            for hit in self
-                .index
-                .search_top_k_sorted(&terms, k, allowed_ref, excluded.as_deref())
-            {
+            let mode = positive_daat_mode(&interpretation.expr);
+            let (hits, stats) = search_daat_with_stats(
+                &self.index,
+                &terms,
+                k,
+                mode,
+                allowed_ref,
+                excluded.as_deref(),
+            );
+            total_stats.postings_visited += stats.postings_visited;
+            total_stats.scores_computed += stats.scores_computed;
+            for hit in hits {
                 let score = hit.score * weight;
                 let entry = best.entry(hit.doc_id).or_insert(f32::NEG_INFINITY);
                 if score > *entry {
@@ -397,7 +429,7 @@ impl SearchEngine {
                 .then_with(|| a.doc_id.cmp(&b.doc_id))
         });
         hits.truncate(k);
-        hits
+        (hits, total_stats)
     }
 
     /// Термины для BM25F-оценки. Логика AND/OR/NOT уже исполнена планом,
@@ -584,6 +616,25 @@ impl SearchEngine {
 
     pub fn relation_doc_index(&self) -> &RelationDocIndex {
         &self.relation_doc_index
+    }
+}
+
+/// Режим DAAT определяется положительной структурой выражения:
+/// OR внутри AND означает, что термины объединяются, а не пересекаются.
+fn positive_daat_mode(expr: &QueryExpr) -> DaatMode {
+    match expr {
+        QueryExpr::Or(_) => DaatMode::Or,
+        QueryExpr::And(parts) => {
+            if parts
+                .iter()
+                .any(|part| positive_daat_mode(part) == DaatMode::Or)
+            {
+                DaatMode::Or
+            } else {
+                DaatMode::And
+            }
+        }
+        _ => DaatMode::And,
     }
 }
 

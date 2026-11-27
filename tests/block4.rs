@@ -72,6 +72,143 @@ fn nested_and_or_executes_recursively_not_as_flat_terms() {
 }
 
 #[test]
+fn or_inside_and_with_filter_keeps_all_branches() {
+    let path = scratch("or-and-filter");
+    let engine = SearchEngine::open_or_build(
+        &path,
+        vec![
+            doc(1, "Сервер ddr5", "Серверы"),
+            doc(2, "Память ddr5", "Память"),
+            doc(3, "Сервер память ddr5", "Серверы"),
+        ],
+    )
+    .unwrap();
+    let hits = engine.search_intelligent("сервер или память до 300к", Context::default());
+    let ids: Vec<u64> = hits.iter().map(|hit| hit.doc_id).collect();
+    assert!(ids.contains(&1) && ids.contains(&2), "hits: {hits:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn or_of_two_complements_intersects_exclusions() {
+    use ear_search::execution::plan::PhysicalPlan;
+    let path = scratch("or-two-not");
+    let engine = SearchEngine::open_or_build(
+        &path,
+        vec![
+            doc(1, "alpha", "cat"),
+            doc(2, "beta", "cat"),
+            doc(3, "gamma", "cat"),
+        ],
+    )
+    .unwrap();
+    let ctx = ExecutionContext {
+        index: engine.index(),
+        attributes: engine.attribute_index(),
+        relations: engine.relation_doc_index(),
+        knowledge: engine.knowledge(),
+    };
+    let plan = PhysicalPlan::Union(vec![
+        PhysicalPlan::Exclude(Box::new(PhysicalPlan::PostingScan("alpha".to_string()))),
+        PhysicalPlan::Exclude(Box::new(PhysicalPlan::PostingScan("beta".to_string()))),
+    ]);
+    let candidate = evaluate_plan(&plan, &ctx);
+    assert!(candidate.excluded);
+    assert!(
+        candidate.docs.is_empty(),
+        "¬alpha ∪ ¬beta must be all docs: {:?}",
+        candidate.docs
+    );
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn difference_of_complements_uses_full_truth_table() {
+    use ear_search::execution::plan::PhysicalPlan;
+    let path = scratch("diff-complements");
+    let engine =
+        SearchEngine::open_or_build(&path, vec![doc(1, "alpha", "cat"), doc(2, "beta", "cat")])
+            .unwrap();
+    let ctx = ExecutionContext {
+        index: engine.index(),
+        attributes: engine.attribute_index(),
+        relations: engine.relation_doc_index(),
+        knowledge: engine.knowledge(),
+    };
+    let alpha = || PhysicalPlan::PostingScan("alpha".to_string());
+    let beta = || PhysicalPlan::PostingScan("beta".to_string());
+    let cases = vec![
+        // (false,false): {alpha} \ {beta} = {alpha}
+        (
+            PhysicalPlan::Difference(Box::new(alpha()), Box::new(beta())),
+            vec![0],
+            false,
+        ),
+        // (true,false): (All\{alpha}) \ {beta} = All \ ({alpha} ∪ {beta})
+        (
+            PhysicalPlan::Difference(
+                Box::new(PhysicalPlan::Exclude(Box::new(alpha()))),
+                Box::new(beta()),
+            ),
+            vec![0, 1],
+            true,
+        ),
+        // (false,true): {alpha} \ (All\{beta}) = {alpha} ∩ {beta} = ∅
+        (
+            PhysicalPlan::Difference(
+                Box::new(alpha()),
+                Box::new(PhysicalPlan::Exclude(Box::new(beta()))),
+            ),
+            vec![],
+            false,
+        ),
+        // (true,true): (All\{alpha}) \ (All\{beta}) = {beta}
+        (
+            PhysicalPlan::Difference(
+                Box::new(PhysicalPlan::Exclude(Box::new(alpha()))),
+                Box::new(PhysicalPlan::Exclude(Box::new(beta()))),
+            ),
+            vec![1],
+            false,
+        ),
+    ];
+    for (plan, expected_docs, expected_excluded) in cases {
+        let candidate = evaluate_plan(&plan, &ctx);
+        assert_eq!(candidate.excluded, expected_excluded, "plan: {plan:?}");
+        assert_eq!(candidate.docs, expected_docs, "plan: {plan:?}");
+    }
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn or_with_not_uses_lazy_complement() {
+    let path = scratch("or-not");
+    let engine = SearchEngine::open_or_build(
+        &path,
+        vec![
+            doc(1, "alpha", "cat"),
+            doc(2, "beta", "cat"),
+            doc(3, "gamma", "cat"),
+        ],
+    )
+    .unwrap();
+    let ctx = ExecutionContext {
+        index: engine.index(),
+        attributes: engine.attribute_index(),
+        relations: engine.relation_doc_index(),
+        knowledge: engine.knowledge(),
+    };
+    let expr = QueryExpr::Or(vec![
+        QueryExpr::Term("alpha".into()),
+        QueryExpr::Not(Box::new(QueryExpr::Term("beta".into()))),
+    ]);
+    let candidate = evaluate_plan(&ast_to_plan(&expr), &ctx);
+    assert!(candidate.excluded, "OR with NOT must stay a complement");
+    assert_eq!(candidate.docs, vec![1]); // beta (index 1) minus alpha (index 0)
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
 fn double_exclude_is_not_inverted() {
     use ear_search::execution::plan::PhysicalPlan;
     let path = scratch("double-exclude");

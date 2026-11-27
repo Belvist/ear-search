@@ -81,12 +81,6 @@ fn union(left: Vec<u32>, right: Vec<u32>) -> Vec<u32> {
     result
 }
 
-fn allowed_from_excluded(all: Vec<u32>, excluded: &[u32]) -> Vec<u32> {
-    all.into_iter()
-        .filter(|doc| excluded.binary_search(doc).is_err())
-        .collect()
-}
-
 /// Преобразование логического AST в физический план.
 pub fn ast_to_plan(expr: &QueryExpr) -> PhysicalPlan {
     match expr {
@@ -201,40 +195,70 @@ fn evaluate_part(plan: &PhysicalPlan, ctx: &ExecutionContext<'_>) -> CandidateSe
             docs
         }
         PhysicalPlan::Union(parts) => {
-            let mut docs = Vec::new();
+            let mut allowed_docs = Vec::new();
+            let mut excluded_docs: Option<Vec<u32>> = None;
             for part in parts {
                 let candidate = evaluate_part(part, ctx);
-                let part_docs = if candidate.excluded {
-                    allowed_from_excluded(ctx.all(), &candidate.docs)
+                if candidate.excluded {
+                    // ¬E1 ∪ ¬E2 = ¬(E1 ∩ E2): несколько дополнений
+                    // пересекаются, а не объединяются.
+                    excluded_docs = Some(match excluded_docs {
+                        Some(previous) => intersect(previous, &candidate.docs),
+                        None => candidate.docs,
+                    });
                 } else {
-                    candidate.docs
-                };
-                docs = union(docs, part_docs);
+                    allowed_docs = union(allowed_docs, candidate.docs);
+                }
             }
-            docs
+            if let Some(excluded_docs) = excluded_docs {
+                // U ∪ (All \ E) = All \ (E \ U) — без материализации AllDocs.
+                let complement: Vec<u32> = excluded_docs
+                    .into_iter()
+                    .filter(|doc| allowed_docs.binary_search(doc).is_err())
+                    .collect();
+                return CandidateSet {
+                    docs: complement,
+                    excluded: true,
+                };
+            }
+            allowed_docs
         }
         PhysicalPlan::Difference(left, right) => {
             let left = evaluate_part(left, ctx);
             let right = evaluate_part(right, ctx);
-            let docs = if right.excluded {
-                // L \ (All \ X) = L ∩ X
-                left.docs
-                    .into_iter()
-                    .filter(|doc| right.docs.binary_search(doc).is_ok())
-                    .collect()
-            } else {
-                left.docs
-                    .into_iter()
-                    .filter(|doc| right.docs.binary_search(doc).is_err())
-                    .collect()
-            };
-            if left.excluded {
-                return CandidateSet {
-                    docs,
+            return match (left.excluded, right.excluded) {
+                (false, false) => CandidateSet {
+                    docs: left
+                        .docs
+                        .into_iter()
+                        .filter(|doc| right.docs.binary_search(doc).is_err())
+                        .collect(),
+                    excluded: false,
+                },
+                // (All \ L) \ R = All \ (L ∪ R)
+                (true, false) => CandidateSet {
+                    docs: union(left.docs, right.docs),
                     excluded: true,
-                };
-            }
-            docs
+                },
+                // L \ (All \ R) = L ∩ R
+                (false, true) => CandidateSet {
+                    docs: left
+                        .docs
+                        .into_iter()
+                        .filter(|doc| right.docs.binary_search(doc).is_ok())
+                        .collect(),
+                    excluded: false,
+                },
+                // (All \ L) \ (All \ R) = R \ L
+                (true, true) => CandidateSet {
+                    docs: right
+                        .docs
+                        .into_iter()
+                        .filter(|doc| left.docs.binary_search(doc).is_err())
+                        .collect(),
+                    excluded: false,
+                },
+            };
         }
     };
     CandidateSet {

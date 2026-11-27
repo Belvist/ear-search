@@ -28,6 +28,54 @@ impl Ord for HeapItem {
     }
 }
 
+/// Ограниченная куча: память ~O(k), вершина — худший кандидат.
+pub struct TopKHeap {
+    heap: std::collections::BinaryHeap<HeapItem>,
+    k: usize,
+}
+
+impl TopKHeap {
+    pub fn new(k: usize) -> Self {
+        Self {
+            heap: std::collections::BinaryHeap::new(),
+            k,
+        }
+    }
+
+    pub fn push(&mut self, item: HeapItem) {
+        if self.k == 0 {
+            return;
+        }
+        if self.heap.len() < self.k {
+            self.heap.push(item);
+        } else if let Some(worst) = self.heap.peek() {
+            if item < *worst {
+                self.heap.pop();
+                self.heap.push(item);
+            }
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.heap.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.heap.is_empty()
+    }
+
+    /// Детерминированная выдача: оценка убывает, id возрастает.
+    pub fn finish(self) -> Vec<HeapItem> {
+        let mut items = self.heap.into_vec();
+        items.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| a.doc_id.cmp(&b.doc_id))
+        });
+        items
+    }
+}
+
 /// Возвращает индексы k лучших элементов в порядке убывания оценки.
 pub fn select_top_k(items: impl Iterator<Item = HeapItem>, k: usize) -> Vec<HeapItem> {
     if k == 0 {

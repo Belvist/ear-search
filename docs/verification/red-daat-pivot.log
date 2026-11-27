@@ -1,0 +1,6 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.12s
+     Running tests/daat.rs (target/debug/build/ear-search/3ab408955df6c101/out/daat-3ab408955df6c101)
+
+test daat_matches_btreemap_reference_for_and_or_filters ... TIMEOUT
+EXIT=124

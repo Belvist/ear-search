@@ -1,0 +1,23 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.09s
+     Running tests/block4.rs (target/debug/build/ear-search/ab08dd6674dd7afa/out/block4-ab08dd6674dd7afa)
+
+running 1 test
+test or_of_two_complements_intersects_exclusions ... FAILED
+
+failures:
+
+---- or_of_two_complements_intersects_exclusions stdout ----
+
+thread 'or_of_two_complements_intersects_exclusions' (45570496) panicked at tests/block4.rs:117:5:
+¬alpha ∪ ¬beta must be all docs: [0, 1]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    or_of_two_complements_intersects_exclusions
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 14 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--test block4`
+EXIT=101
