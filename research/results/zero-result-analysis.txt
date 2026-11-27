@@ -1,0 +1,94 @@
+ZERO-RESULT ANALYSIS — expert set 115 queries, real Softline feed 136040 offers
+base_commit=b164e9a
+dataset=datasets/expert-queries.jsonl sha256=d5f0c313101e4c93afdf2222bc7f5de22366a9fa62305b98c7d505f161e270f6
+feed=<feed> sha256=27eaec9e77942c61d58b3c04dcaa8991c707dc0fcb64a6442a7408d9908cb148 (local, not copied)
+baseline_report=research/results/comparison.txt EAR P@4=0.2065 NDCG@10=0.3495 ZRR=0.2522 (29/115)
+method: enumerated every Q row with EAR z=1 in comparison.txt; constraints copied from its cons_desc (produced by extract_constraints); root cause verified on the real feed with a throwaway test in tests/constraints.rs that built the index once and, per query, counted (a) candidate pool from search_intelligent_k(k=160), (b) docs passing intent_accepts, (c) docs passing document_satisfies, and the violation_reason histogram. Probe test and probe index were removed after use.
+
+CLASSIFICATION (cause of the empty TOP-4, not merely presence of a constraint)
+  C1 false brand confirmation for hyphenated brand: 2 queries (050, 058)
+  C2 negation parsed as positive brand (d-link): 1 query (059)
+  C3 product-line word misread as manufacturer brand (windows): 2 queries (084, 085)
+  C4 measurement/characteristic token misread as model: 2 queries causal (016, 060)
+  C5 interface standard misread as model: 1 query (103)
+  C6 measurement token misread as SKU: 1 query (112)
+  C7 explicit model not confirmed inside structured SKU: 1 query (102)
+  C8 Cyrillic DDR transliteration misread as model: 0 queries causal (032, pool empty); hardening applied
+  R1 retrieval/language (empty pool before any filter): 18 queries, including 032
+  R2 intent/catalogue mismatch (empty pool before any filter): 1 query (013)
+  constraint-caused zeros total = 10/29; empty-pool zeros total = 19/29 (18 R1 + 1 R2).
+  One additional false constraint (032) was fixed as hardening but cannot change ZRR because its pool is empty.
+
+PER-QUERY TABLE
+id	query	kind	cons	extracted constraints (before fix)	pool / violation evidence	cause	fix in constraints.rs?
+013	серверная платформа asus	brand	1	brand=Some("asus")	pool=0 (no candidate at all); ASUS items in feed are network adapters/switches (e.g. 90IG09N0-MO0B10, EBP15, vendor ASUS), not PhysicalServer	R2 intent/catalogue mismatch — brand constraint itself would pass	no (intent layer, outside allowed files)
+016	стойка серверная 42u	characteristic	1	model=Some("42u")	plain k=160 probe had pool=0, but the diverse pool (anchors + prefix) supplied candidates that were all rejected with model_missing; after the fix EAR returns 7 hits, still p4=0 because the 42U rack is not among them	C4 rack-unit measurement misread as model	yes: 42u is a rack-unit measurement
+024	gfvznm	layout	0	none	pool=0; keyboard-layout word not corrected	R1 retrieval/layout	no
+030	оперативка для ноутбука ddr4	characteristic	1	memory_type=Some("ddr4")	pool=0; DDR4 SODIMMs exist (CT32G4SFD832A has "Тип памяти=DDR4") but query retrieval produced no candidates	R1 retrieval/intent mismatch, explicit DDR4 must stay hard	no
+032	патриот ддр4 32	typo	1	model=Some("ддр4")	pool=0; "ддр4" is Cyrillic DDR4, not a model; after fix constraints become memory_type=ddr4 but query still returns 0	false model constraint present, zero caused by retrieval	yes: transliteration -> memory_type=ddr4
+037	ноутбук леново	brand	0	none	pool=0; Cyrillic brand not normalized	R1 retrieval/language	no
+040	yjene,er	layout	0	none	pool=0; keyboard-layout word not corrected	R1 retrieval/layout	no
+047	ноутбук асер аспайр	typo	0	none	pool=0; brand/model typos not corrected	R1 retrieval/typo	no
+050	коммутатор tp-link	brand	1	brand=Some("tp-link")	pool=92, all 92 rejected with brand_missing; vendor="TP-LINK" tokenizes to ["tp","link"], so phrase "tp-link" never matched	C1 false brand confirmation	yes: preserve hyphen in structured vendor field
+051	rjvvenfnjh	layout	0	none	pool=0; keyboard-layout word not corrected	R1 retrieval/layout	no
+056	hjenth	layout	0	none	pool=0; keyboard-layout word not corrected	R1 retrieval/layout	no
+058	точка доступа tp-link	brand	1	brand=Some("tp-link")	pool=38, all 38 rejected with brand_missing; CPE510 has vendor="TP-LINK"	C1 false brand confirmation	yes: preserve hyphen in structured vendor field
+059	коммутатор без d-link	negation	1	brand=Some("d-link"), exclusions=[]	pool=160, all 160 rejected with brand_missing; explicit negation "без" lost at tokenization ("d-link" -> "d","link") and D-LINK became a positive brand	C2 negation turned into brand	yes: extract negation from raw hyphenated token + match phrase
+060	сетевая карта 10g	characteristic	1	model=Some("10g")	pool=5, all 5 rejected with model_missing; PE10G is a 10-gigabit card, "10g" is port speed	C4 speed unit misread as model	yes: numeric+unit is characteristic
+062	точки доступа вайфай	slang	0	none	pool=0; "вайфай" not mapped to wi-fi	R1 retrieval/slang	no
+065	fynbdbhec	layout	0	none	pool=0; keyboard-layout word not corrected	R1 retrieval/layout	no
+066	антивирус для дома	ordinary	0	none	pool=0; EXACT found KL1962RDAFS, EAR candidate generation did not	R1 retrieval/intent	no
+071	касперски ендпоинт	typo	0	none	pool=0; typo not corrected	R1 retrieval/typo	no
+074	касперски	typo	0	none	pool=0; typo not corrected	R1 retrieval/typo	no
+075	антивирусная защита для сервера	ordinary	0	none	pool=0; ServerSoftware intent found no candidate	R1 retrieval/intent	no
+081	1s управление автотранспортом	typo	0	none	pool=0; latin "1s" not mapped to "1с"	R1 retrieval/typo	no
+084	windows 11 pro	ordinary	1	brand=Some("windows")	pool=50, all 50 rejected with brand_missing; FQC-10572 has vendor="Программы и лицензии Microsoft Corporation" and title "Microsoft Windows 11 Pro"	C3 product line misread as manufacturer	yes: "windows" is not a BRAND
+085	windows 11 home	ordinary	1	brand=Some("windows")	pool=79, all 79 rejected with brand_missing; KW9-00664 same vendor	C3 product line misread as manufacturer	yes: "windows" is not a BRAND
+086	wins 11	typo	0	none	pool=0; typo not corrected	R1 retrieval/typo	no
+090	mc office 2024	typo	0	none	pool=0; typo not corrected	R1 retrieval/typo	no
+091	финридер	typo	0	none	pool=0; typo not corrected	R1 retrieval/typo	no
+102	кингстон a400	brand	1	model=Some("a400")	pool=4, all 4 rejected with model_missing; SA400S37/240G has title "Kingston A400 SATA3" and vendor_code "SA400S37/240G"; token "sa400s37" contains "a400"	C7 false-negative model confirmation	yes: model token may be embedded in structured SKU
+103	nvme m.2	characteristic	1	model=Some("m.2")	pool=37, all 37 rejected with model_missing; M.2 is an interface standard	C5 interface misread as model	yes: interface vocabulary
+112	ups 1500va	characteristic	1	sku=Some("1500va")	pool=1 (SMX1500RMI2U), rejected with sku_missing; 1500VA is output power, not an article number	C6 power rating misread as SKU	yes: numeric+unit is characteristic
+
+KEY REMINDERS FOR CENTRAL INTEGRATION
+- Hard constraints were NOT weakened: explicit DDR5/64GB, price_max/price_min, negations, explicit model and manufacturer brands still fail on unknown values. `сервер до 300к` remains 0; independent XML scan is in research/results/server-price-catalog-check.txt.
+- The 19 empty-pool zeros (R1/R2) cannot be fixed in compiler::constraints.rs. They are candidate-generation, language-correction and intent issues in api.rs/language; do not relax filters to mask them.
+
+RED EVIDENCE (fix temporarily disabled, test run, then restored)
+RED	C1 hyphenated brand phrase confirmation	test=hyphenated_brand_is_confirmed_by_structured_vendor	command=cargo test --test constraints -- --exact hyphenated_brand_is_confirmed_by_structured_vendor	exit=101	RED CONFIRMED	test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 56 filtered out; finished in 0.00s
+RED	C2 hyphenated brand negation	test=hyphenated_brand_after_negation_is_an_exclusion_not_a_brand	command=cargo test --test constraints -- --exact hyphenated_brand_after_negation_is_an_exclusion_not_a_brand	exit=101	RED CONFIRMED	test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 56 filtered out; finished in 0.00s
+RED	C3 product line is not a manufacturer	test=product_line_word_is_not_a_manufacturer_constraint	command=cargo test --test constraints -- --exact product_line_word_is_not_a_manufacturer_constraint	exit=101	RED CONFIRMED	test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 56 filtered out; finished in 0.00s
+RED	C4 measurement unit is not model/sku	test=measurement_units_are_not_models_or_skus	command=cargo test --test constraints -- --exact measurement_units_are_not_models_or_skus	exit=101	RED CONFIRMED	test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 56 filtered out; finished in 0.00s
+RED	C5 interface standard is not model	test=interface_designations_are_not_model_constraints	command=cargo test --test constraints -- --exact interface_designations_are_not_model_constraints	exit=101	RED CONFIRMED	test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 56 filtered out; finished in 0.00s
+RED	C7 model embedded in structured SKU	test=model_is_confirmed_inside_structured_sku_token	command=cargo test --test constraints -- --exact model_is_confirmed_inside_structured_sku_token	exit=101	RED CONFIRMED	test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 56 filtered out; finished in 0.00s
+RED	C8 Cyrillic DDR transliteration	test=cyrillic_ddr_typo_is_a_memory_type_not_a_model	command=cargo test --test constraints -- --exact cyrillic_ddr_typo_is_a_memory_type_not_a_model	exit=101	RED CONFIRMED	test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 56 filtered out; finished in 0.00s
+
+REAL-FEED RE-MEASUREMENT (after fixes; feed/dataset unchanged, same expert labels)
+command: cargo run --release --example comparison -- <feed> datasets/expert-queries.jsonl <tmp>/ear-zrr-after-index <tmp>/ear-zrr-after-report.txt
+output: <tmp>/ear-zrr-after-report.txt (temporary; research/results/comparison.txt NOT overwritten)
+manifest_match=true docs=136040 offers=136040 available=44601 zero_price=80269 groups=4413 unresolved_label_skus=0
+system        before P@4  after P@4   before NDCG@10 after NDCG@10 before ZRR after ZRR  before viol_items after viol_items
+EAR           0.2065     0.2239      0.3495         0.3887        0.2522   0.1652   0.0000            0.0000
+EXACT         0.2413     0.2413      0.4367         0.4367        0.0957   0.0957   0.3082            0.2182 (baseline rates changed because constraints are the shared metric definition)
+BM25F         0.1978     0.1978      0.3684         0.3684        0.1043   0.1043   0.2864            0.1926 (same reason)
+EAR viol_queries 0.0000 -> 0.0000; EAR core_viol_items 0.0000 -> 0.0000; EAR core_viol_queries 0.0000 -> 0.0000.
+ZRR 29/115 -> 19/115. Ten recovered zeros: 016, 050, 058, 059, 060, 084, 085, 102, 103, 112.
+
+REMAINING 19 ZERO-RESULT QUERIES (all empty candidate pool; none is caused by a hard constraint)
+013 серверная платформа asus — no ASUS PhysicalServer in feed; retrieved ASUS items are network adapters/switches (intent/catalogue)
+024 gfvznm, 040 yjene,er, 051 rjvvenfnjh, 056 hjenth, 065 fynbdbhec — keyboard layout not corrected
+037 ноутбук леново, 047 ноутбук асер аспайр, 071 касперски ендпоинт, 074 касперски, 081 1s управление автотранспортом, 086 wins 11, 090 mc office 2024, 091 финридер — typo/transliteration not corrected
+030 оперативка для ноутбука ddr4 — explicit DDR4 stays hard; no candidate produced by retrieval
+032 патриот ддр4 32 — now correctly extracts memory_type=ddr4, but no candidate produced by retrieval
+062 точки доступа вайфай, 066 антивирус для дома, 075 антивирусная защита для сервера — slang/intent candidate generation
+
+APIS CHANGED (only in allowed files)
+src/compiler/constraints.rs::extract_constraints — calls extract_exclusions with raw words; Cyrillic DDR recognition; windows removed from BRANDS
+src/compiler/constraints.rs::extract_model_sku — skips characteristics (42u/10g/1500va), interface standards (m.2) and Cyrillic DDR as models
+src/compiler/constraints.rs::extract_exclusions — scans whitespace-preserved raw tokens so hyphenated negations survive
+src/compiler/constraints.rs::brand_haystack / exclusion_haystack — add hyphen-preserving phrase tokens from structured fields (TP-LINK / D-LINK)
+src/compiler/constraints.rs::violation_reason — model tokens may be embedded in structured SKU/model identifiers (a400 in SA400S37)
+tests/constraints.rs — 7 new regression tests, one per fixed class; each shown RED above
+RED	POST-REVIEW model boundary	test=model_is_confirmed_inside_structured_sku_token	command=cargo test --test constraints model_is_confirmed_inside_structured_sku_token	log=docs/verification/red-model-boundary.log	exit=101	RED CONFIRMED (XA4000S37 was accepted as A400 before the boundary check)
+src/compiler/constraints.rs::model_token_present — embedded model must end at a segment boundary; a following digit (XA4000S37) no longer confirms A400

@@ -1,10 +1,11 @@
 'use strict';
 
-// Search-as-you-type storefront. Every product on the page comes from the
-// server: this file never contains a catalogue, prices or product photos.
+// Search-as-you-type UI. Every suggestion, product and price comes from the
+// same-origin API; this file contains no catalogue data of its own.
 
 const DEBOUNCE_MS = 120;
 const MIN_QUERY = 2;
+const MAX_SUGGESTIONS = 5;
 
 const ui = {
   form: document.getElementById('search-form'),
@@ -13,9 +14,10 @@ const ui = {
   suggestions: document.getElementById('suggestions'),
   results: document.getElementById('results'),
   meta: document.getElementById('meta'),
-  intro: document.getElementById('intro'),
   explanation: document.getElementById('explanation'),
   error: document.getElementById('error'),
+  errorText: document.getElementById('error-text'),
+  retry: document.getElementById('retry'),
   loading: document.getElementById('loading'),
   empty: document.getElementById('empty'),
   filters: document.getElementById('filters'),
@@ -54,6 +56,32 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined && text !== null) node.textContent = String(text);
   return node;
+}
+
+function svgIcon(kind, className) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  if (className) svg.setAttribute('class', className);
+  const path = (d) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    node.setAttribute('d', d);
+    svg.appendChild(node);
+  };
+  if (kind === 'search') {
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', '10.8');
+    circle.setAttribute('cy', '10.8');
+    circle.setAttribute('r', '6.4');
+    svg.appendChild(circle);
+    path('M15.7 15.7 21 21');
+  } else if (kind === 'insert') {
+    path('M9 14 4 9l5-5');
+    path('M4 9h10a6 6 0 0 1 0 12H9');
+  } else if (kind === 'close') {
+    path('M6 6 18 18M18 6 6 18');
+  }
+  return svg;
 }
 
 function readCookie(name) {
@@ -96,7 +124,7 @@ function setMeta(text) {
 }
 
 function showError(message) {
-  ui.error.textContent = 'Не удалось выполнить запрос: ' + message;
+  ui.errorText.textContent = 'Не удалось выполнить запрос: ' + message;
   ui.error.hidden = false;
   ui.loading.hidden = true;
 }
@@ -132,82 +160,53 @@ function appendHighlighted(parent, text, query) {
   if (cursor < value.length) parent.appendChild(document.createTextNode(value.slice(cursor)));
 }
 
-// ------------------------------------------------------------------ cards
+// ---------------------------------------------------------------- products
 
-function media(imageUrl, title, className) {
-  const box = el('div', className || 'card-media');
+function fillImage(box, imageUrl, title) {
   const url = safeHttpUrl(imageUrl);
-  if (url) {
-    const img = el('img');
-    img.alt = title || '';
-    img.loading = 'lazy';
-    img.src = url;
-    img.onerror = () => { img.remove(); box.appendChild(el('div', 'media-placeholder', '▧')); };
-    box.appendChild(img);
-  } else {
-    box.appendChild(el('div', 'media-placeholder', '▧'));
+  if (!url) {
+    box.appendChild(el('div', 'media-placeholder'));
+    box.firstChild.setAttribute('aria-hidden', 'true');
+    return;
   }
-  return box;
+  const img = el('img');
+  img.alt = title || '';
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.src = url;
+  img.onerror = () => {
+    img.remove();
+    const placeholder = el('div', 'media-placeholder');
+    placeholder.setAttribute('aria-hidden', 'true');
+    box.appendChild(placeholder);
+  };
+  box.appendChild(img);
 }
 
 function card(hit, query) {
-  const article = el('article', 'card');
+  const article = el('article', 'product-item');
   article.dataset.docId = hit.doc_id;
 
-  const picture = media(hit.picture, hit.title);
-  if (hit.availability) {
-    const out = !/в наличии/i.test(hit.availability);
-    picture.appendChild(el('span', 'badge' + (out ? ' out' : ''), hit.availability));
-  }
+  const picture = el('button', 'product-image');
+  picture.type = 'button';
+  picture.setAttribute('aria-label', 'Подробнее о товаре: ' + (hit.title || hit.doc_id));
+  fillImage(picture, hit.picture, hit.title);
   article.appendChild(picture);
 
-  const body = el('div', 'card-body');
-  if (hit.vendor) body.appendChild(el('div', 'vendor', hit.vendor));
-
-  const heading = el('h2', 'card-title');
-  const url = safeHttpUrl(hit.url);
-  if (url) {
-    const link = el('a', '', hit.title || `Товар ${hit.doc_id}`);
-    link.href = url;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    heading.appendChild(link);
-  } else {
-    appendHighlighted(heading, hit.title || `Товар ${hit.doc_id}`, query);
-  }
-  body.appendChild(heading);
-
-  if (hit.sku) body.appendChild(el('div', 'sku', `Артикул: ${hit.sku}`));
-  if (hit.category) body.appendChild(el('div', 'category', hit.category));
-
-  if (Array.isArray(hit.matched) && hit.matched.length) {
-    const chips = el('div', 'attributes');
-    for (const match of hit.matched.slice(0, 4)) {
-      const chip = el('span', 'attribute-chip');
-      chip.appendChild(el('b', '', match.key + ': '));
-      appendHighlighted(chip, match.value, query);
-      chips.appendChild(chip);
-    }
-    body.appendChild(chips);
-  }
+  const info = el('div', 'product-info');
+  const title = el('button', 'product-title');
+  title.type = 'button';
+  appendHighlighted(title, hit.title || `Товар ${hit.doc_id}`, query);
+  info.appendChild(title);
 
   const priceText = hit.price || 'Цена уточняется';
-  body.appendChild(el('div', 'price' + (hit.price ? '' : ' muted'), priceText));
+  info.appendChild(el('div', 'product-price' + (hit.price ? '' : ' muted'), priceText));
+  if (hit.availability) info.appendChild(el('div', 'product-availability', hit.availability));
+  article.appendChild(info);
 
-  const footer = el('div', 'card-footer');
-  const details = el('button', 'details-button', 'Подробнее');
-  details.type = 'button';
-  details.addEventListener('click', () => openProduct(hit.doc_id));
-  footer.appendChild(details);
-  if (url) {
-    const external = el('a', 'external-link', 'На сайт ↗');
-    external.href = url;
-    external.target = '_blank';
-    external.rel = 'noopener noreferrer';
-    footer.appendChild(external);
-  }
-  body.appendChild(footer);
-  article.appendChild(body);
+  const open = () => openProduct(hit.doc_id);
+  picture.addEventListener('click', open);
+  title.addEventListener('click', open);
   return article;
 }
 
@@ -242,7 +241,7 @@ function populateFacets(facets) {
     if (!select || !Array.isArray(values)) return;
     const current = select.value;
     const fragment = document.createDocumentFragment();
-    fragment.appendChild(el('option', '', label));
+    fragment.appendChild(el('option', '', label)).value = '';
     for (const value of values) {
       const option = el('option', '', value);
       option.value = value;
@@ -255,7 +254,7 @@ function populateFacets(facets) {
   fill(ui.type, facets && facets.types, 'Все типы');
 }
 
-function renderExplanation(explanation, query) {
+function renderExplanation(explanation) {
   const items = explanation && Array.isArray(explanation.items) ? explanation.items : [];
   if (!items.length) {
     ui.explanation.hidden = true;
@@ -264,36 +263,13 @@ function renderExplanation(explanation, query) {
   }
   const fragment = document.createDocumentFragment();
   for (const item of items) {
-    const chip = el('span', 'explain-chip');
-    chip.appendChild(el('b', '', item.title || 'Запрос'));
-    chip.appendChild(document.createTextNode(' ' + (item.detail || '')));
+    const chip = el('span', 'alternative');
+    chip.appendChild(el('b', '', (item.title || 'Запрос') + ': '));
+    chip.appendChild(document.createTextNode(item.detail || ''));
     fragment.appendChild(chip);
   }
   ui.explanation.replaceChildren(fragment);
   ui.explanation.hidden = false;
-}
-
-function render(data, query, partial) {
-  const hits = Array.isArray(data.hits) ? data.hits : [];
-  const fragment = document.createDocumentFragment();
-  for (const hit of hits) fragment.appendChild(card(hit, query));
-  // One atomic swap: results are never emptied while a newer request runs.
-  ui.results.replaceChildren(fragment);
-  state.hasResults = hits.length > 0;
-  ui.empty.hidden = hits.length > 0;
-  ui.error.hidden = true;
-  ui.intro.hidden = Boolean(query);
-
-  if (query && hits.length) {
-    setMeta(`Найдено ${hits.length} ${plural(hits.length, 'товар', 'товара', 'товаров')} по запросу «${query}»`);
-  } else if (query) {
-    setMeta(`По запросу «${query}» ничего не найдено`);
-  } else {
-    setMeta('Введите запрос, чтобы увидеть товары из каталога.');
-  }
-  renderExplanation(data.explanation, query);
-  populateFacets(data.facets);
-  if (!partial) syncUrl(query);
 }
 
 function plural(count, one, few, many) {
@@ -303,6 +279,31 @@ function plural(count, one, few, many) {
   if (mod10 === 1) return one;
   if (mod10 >= 2 && mod10 <= 4) return few;
   return many;
+}
+
+function render(data, query, partial) {
+  // A response for an older query must never be presented as current.
+  if (queryValue() !== query) return;
+
+  const hits = Array.isArray(data.hits) ? data.hits : [];
+  const fragment = document.createDocumentFragment();
+  for (const hit of hits) fragment.appendChild(card(hit, query));
+  // One atomic swap: the grid is never emptied while a newer request runs.
+  ui.results.replaceChildren(fragment);
+  state.hasResults = hits.length > 0;
+  ui.empty.hidden = !query || hits.length > 0;
+  ui.error.hidden = true;
+
+  if (query && hits.length) {
+    setMeta(`Найдено ${hits.length} ${plural(hits.length, 'товар', 'товара', 'товаров')} по запросу «${query}»`);
+  } else if (query) {
+    setMeta(`По запросу «${query}» ничего не найдено`);
+  } else {
+    setMeta('Введите запрос, чтобы увидеть товары из каталога.');
+  }
+  renderExplanation(data.explanation);
+  populateFacets(data.facets);
+  if (!partial) syncUrl(query);
 }
 
 async function fetchJson(url, signal) {
@@ -318,18 +319,24 @@ async function performSearch(partial) {
   const controller = new AbortController();
   state.controller = controller;
 
-  // Keep the previous grid visible; only the status line changes while loading.
-  if (!state.hasResults && query) setMeta(partial ? 'Поиск…' : 'Ищем товары…');
-  ui.loading.hidden = state.hasResults || !query;
+  ui.loading.hidden = !query;
+  if (query) setMeta('Ищем…');
 
   try {
     const params = searchParams(partial, query);
     const data = await fetchJson('/search?' + params.toString(), controller.signal);
-    if (generation !== state.generation) return;
+    if (generation !== state.generation || queryValue() !== query) return;
     render(data, query, partial);
   } catch (error) {
+    // Aborted requests are a normal consequence of typing, not an error.
     if (error && error.name === 'AbortError') return;
     if (generation !== state.generation) return;
+    // Never leave an older answer on screen under the failed query.
+    ui.results.replaceChildren();
+    state.hasResults = false;
+    ui.empty.hidden = true;
+    renderExplanation(null);
+    setMeta('Результаты не загружены.');
     showError(error && error.message ? error.message : String(error));
   } finally {
     if (generation === state.generation) {
@@ -347,6 +354,8 @@ function scheduleSearch(partial) {
 // -------------------------------------------------------------- suggestions
 
 function hideSuggestions() {
+  state.suggestionGeneration += 1;
+  if (state.suggestionController) state.suggestionController.abort();
   ui.suggestions.hidden = true;
   ui.suggestions.replaceChildren();
   ui.input.setAttribute('aria-expanded', 'false');
@@ -378,15 +387,9 @@ function renderSuggestions() {
     button.id = `suggestion-${index}`;
     button.setAttribute('role', 'option');
     button.setAttribute('aria-selected', 'false');
-    const thumb = media(item.picture || (item.card && item.card.picture), item.text, 'suggestion-thumb');
-    const text = el('span', 'suggestion-text');
-    text.appendChild(el('span', 'suggestion-title', item.text || (item.card && item.card.title) || ''));
-    const metaText = item.vendor || (item.card && item.card.vendor) || item.category || '';
-    if (metaText) text.appendChild(el('span', 'suggestion-meta', metaText));
-    const price = item.price || (item.card && item.card.price) || '';
-    button.appendChild(thumb);
-    button.appendChild(text);
-    if (price) button.appendChild(el('span', 'suggestion-price', price));
+    button.appendChild(svgIcon('search'));
+    button.appendChild(el('span', 'suggestion-label', item.text));
+    button.appendChild(svgIcon('insert'));
     button.addEventListener('click', () => selectSuggestion(index));
     button.addEventListener('mouseenter', () => setActive(index));
     fragment.appendChild(button);
@@ -400,11 +403,12 @@ function renderSuggestions() {
 function selectSuggestion(index) {
   const item = state.suggestions[index];
   if (!item) return;
-  ui.input.value = item.text || '';
+  ui.input.value = item.text;
   ui.clear.hidden = false;
   hideSuggestions();
   clearTimeout(state.searchTimer);
-  // Selecting a suggestion is a completed search, not a keystroke.
+  clearTimeout(state.suggestTimer);
+  // Selecting a variant is a completed search, not another keystroke.
   performSearch(false);
 }
 
@@ -416,7 +420,17 @@ async function loadSuggestions(query) {
   try {
     const data = await fetchJson('/suggest?q=' + encodeURIComponent(query), controller.signal);
     if (generation !== state.suggestionGeneration || queryValue() !== query) return;
-    state.suggestions = Array.isArray(data.suggestions) ? data.suggestions : [];
+    const seen = new Set();
+    const items = [];
+    for (const entry of (Array.isArray(data.suggestions) ? data.suggestions : [])) {
+      const text = String(entry && entry.text ? entry.text : '').trim();
+      const key = text.toLowerCase();
+      if (!text || seen.has(key)) continue;
+      seen.add(key);
+      items.push({ text });
+      if (items.length === MAX_SUGGESTIONS) break;
+    }
+    state.suggestions = items;
     renderSuggestions();
   } catch (error) {
     if (error && error.name === 'AbortError') return;
@@ -442,20 +456,32 @@ function onQueryChanged() {
   scheduleSuggestions();
   if (query.length >= MIN_QUERY) {
     scheduleSearch(true);
-  } else {
-    // Отменяем текущий запрос: иначе старый ответ перерисует результаты
-    // после того, как запрос стал короче порога.
-    clearTimeout(state.searchTimer);
-    state.generation += 1;
-    if (state.controller) {
-      state.controller.abort();
-      state.controller = null;
-    }
-    setMeta(query ? `Введите ещё ${MIN_QUERY - query.length} символа для поиска.` : 'Введите запрос, чтобы увидеть товары из каталога.');
+    return;
   }
+  // Below the search threshold: cancel in-flight work and clear any results
+  // so an old answer can never reappear as an answer to the short query.
+  clearTimeout(state.searchTimer);
+  state.generation += 1;
+  if (state.controller) {
+    state.controller.abort();
+    state.controller = null;
+  }
+  ui.loading.hidden = true;
+  ui.results.replaceChildren();
+  state.hasResults = false;
+  ui.empty.hidden = true;
+  ui.error.hidden = true;
+  renderExplanation(null);
+  setMeta(query ? `Введите ещё ${MIN_QUERY - query.length} символа для поиска.` : 'Введите запрос, чтобы увидеть товары из каталога.');
 }
 
 // -------------------------------------------------------------- product view
+
+function media(imageUrl, title, className) {
+  const box = el('div', className);
+  fillImage(box, imageUrl, title);
+  return box;
+}
 
 function renderProduct(data) {
   const fragment = document.createDocumentFragment();
@@ -479,9 +505,17 @@ function renderProduct(data) {
     row.appendChild(el('span', '', value));
     facts.appendChild(row);
   }
+  if (Array.isArray(product.matched)) {
+    for (const match of product.matched.slice(0, 6)) {
+      const row = el('div', 'modal-fact');
+      row.appendChild(el('span', '', match.key));
+      row.appendChild(el('span', '', match.value));
+      facts.appendChild(row);
+    }
+  }
   const url = safeHttpUrl(product.url);
   if (url) {
-    const link = el('a', 'details-button', 'Открыть на сайте ↗');
+    const link = el('a', 'link-button', 'Открыть на сайте ↗');
     link.href = url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
@@ -495,15 +529,16 @@ function renderProduct(data) {
   if (related.length) {
     const grid = el('div', 'related-grid');
     for (const item of related) {
-      const product = item.card || item;
-      const mini = el('article', 'card');
-      const picture = media(product.picture, product.title);
-      if (product.availability) picture.appendChild(el('span', 'badge', product.availability));
+      const thing = item.card || item;
+      const mini = el('article', 'product-item');
+      const picture = el('button', 'product-image');
+      picture.type = 'button';
+      picture.disabled = true;
+      fillImage(picture, thing.picture, thing.title);
       mini.appendChild(picture);
-      const body = el('div', 'card-body');
-      body.appendChild(el('h2', 'card-title', product.title || `Товар ${product.doc_id}`));
-      if (product.price) body.appendChild(el('div', 'price', product.price));
-      if (item.reason) body.appendChild(el('div', 'category', item.reason));
+      const body = el('div', 'product-info');
+      body.appendChild(el('div', 'product-title', thing.title || `Товар ${thing.doc_id}`));
+      if (thing.price) body.appendChild(el('div', 'product-price', thing.price));
       mini.appendChild(body);
       grid.appendChild(mini);
     }
@@ -515,6 +550,7 @@ function renderProduct(data) {
 }
 
 async function openProduct(id) {
+  if (!id && id !== 0) return;
   try {
     const params = new URLSearchParams({ id: String(id), session_id: state.sessionId });
     const data = await fetchJson('/product?' + params.toString());
@@ -532,6 +568,11 @@ function closeProduct() {
   ui.input.focus();
 }
 
+function closeFilters() {
+  ui.filters.hidden = true;
+  ui.filtersToggle.setAttribute('aria-expanded', 'false');
+}
+
 // -------------------------------------------------------------------- wiring
 
 ui.form.addEventListener('submit', (event) => {
@@ -539,7 +580,6 @@ ui.form.addEventListener('submit', (event) => {
   hideSuggestions();
   clearTimeout(state.searchTimer);
   clearTimeout(state.suggestTimer);
-  // Enter is an explicit completed search, never a partial keystroke event.
   performSearch(false);
 });
 
@@ -588,14 +628,25 @@ ui.clear.addEventListener('click', () => {
   clearTimeout(state.suggestTimer);
   ++state.generation;
   if (state.controller) state.controller.abort();
-  ui.intro.hidden = false;
+  ui.loading.hidden = true;
+  ui.results.replaceChildren();
+  state.hasResults = false;
+  ui.empty.hidden = true;
   ui.error.hidden = true;
+  renderExplanation(null);
   setMeta('Введите запрос, чтобы увидеть товары из каталога.');
   ui.input.focus();
 });
 
+ui.retry.addEventListener('click', () => {
+  ui.error.hidden = true;
+  performSearch(false);
+});
+
 document.addEventListener('click', (event) => {
-  if (!ui.suggestions.hidden && !ui.form.contains(event.target)) hideSuggestions();
+  const target = event.target;
+  if (!ui.suggestions.hidden && !ui.form.contains(target) && !ui.suggestions.contains(target)) hideSuggestions();
+  if (!ui.filters.hidden && !ui.filters.contains(target) && !ui.filtersToggle.contains(target)) closeFilters();
 });
 
 for (const control of [ui.brand, ui.type, ui.available, ui.sort]) {
@@ -623,7 +674,8 @@ ui.resetFilters.addEventListener('click', () => {
 });
 
 ui.filtersToggle.addEventListener('click', () => {
-  const open = ui.filters.classList.toggle('open');
+  const open = ui.filters.hidden;
+  ui.filters.hidden = !open;
   ui.filtersToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
 });
 
@@ -645,11 +697,15 @@ window.addEventListener('popstate', () => {
   ui.max.value = params.get('max') || '';
   ui.sort.value = params.get('sort') || 'relevance';
   ui.clear.hidden = ui.input.value.length === 0;
-  performSearch(false);
+  if (ui.input.value) {
+    scheduleSuggestions();
+    scheduleSearch(true);
+  } else {
+    performSearch(false);
+  }
 });
 
-// Initial load: empty query still returns facets, so filters are populated
-// from the catalogue without hardcoding a single brand or product here.
+// Initial load: an empty query still returns facets for the filter popover.
 {
   const params = new URLSearchParams(location.search);
   ui.input.value = params.get('q') || '';
@@ -660,5 +716,10 @@ window.addEventListener('popstate', () => {
   ui.max.value = params.get('max') || '';
   ui.sort.value = params.get('sort') || 'relevance';
   ui.clear.hidden = ui.input.value.length === 0;
-  performSearch(false);
+  if (ui.input.value) {
+    scheduleSuggestions();
+    scheduleSearch(true);
+  } else {
+    performSearch(false);
+  }
 }

@@ -109,8 +109,12 @@ fn parse_price_token(token: &str) -> Option<f64> {
 // ---------------------------------------------------------------------------
 
 fn ddr_value(token: &str) -> Option<String> {
-    let digits: String = fold(token)
-        .strip_prefix("ddr")?
+    let lower = fold(token);
+    // `ддр4` — кириллическая транслитерация технического обозначения, а не
+    // модель. Как и `ввк4` (раскладка), оно означает DDR4.
+    let digits: String = lower
+        .strip_prefix("ddr")
+        .or_else(|| lower.strip_prefix("ддр"))?
         .chars()
         .take_while(|ch| ch.is_ascii_digit())
         .collect();
@@ -123,7 +127,7 @@ fn memory_type_in(tokens: &[String]) -> Option<String> {
         if let Some(value) = ddr_value(&lower) {
             return Some(value);
         }
-        if lower == "ddr" {
+        if lower == "ddr" || lower == "ддр" {
             if let Some(next) = tokens.get(index + 1) {
                 let digits: String = fold(next)
                     .chars()
@@ -275,9 +279,12 @@ const NEGATION_STOP: &[&str] = &[
     "below",
 ];
 
-fn extract_exclusions(original: &[String], canonical: &[String]) -> Vec<String> {
+fn extract_exclusions(original: &[String], canonical: &[String], raw: &[&str]) -> Vec<String> {
     let mut exclusions = Vec::new();
-    for tokens in [original, canonical] {
+    // Исходные слова нужны для составных брендов (`без d-link`): общая
+    // токенизация делит дефис, и `без d` теряло бы отрицание целиком.
+    let raw_tokens: Vec<String> = raw.iter().map(|word| word.to_string()).collect();
+    for tokens in [original, canonical, raw_tokens.as_slice()] {
         for (index, token) in tokens.iter().enumerate() {
             if !NEGATORS.iter().any(|word| fold(token) == *word) {
                 continue;
@@ -320,7 +327,8 @@ const BRANDS: &[&str] = &[
     "hp",
     "lenovo",
     "kingston",
-    "windows",
+    // "windows" — линейка продуктов, а не производитель: её подтверждает
+    // текст запроса, а не поле vendor. Как бренд она давала пустую выдачу.
     "vmware",
     "microsoft",
     "cisco",
@@ -423,6 +431,28 @@ fn is_unit_word(word: &str) -> bool {
         })
 }
 
+/// `42u`, `10g`, `1500va` — численное значение характеристики с единицей
+/// измерения (высота стойки, скорость порта, мощность), а не модель/артикул.
+fn is_characteristic_token(word: &str) -> bool {
+    let value = fold(word);
+    let digits: String = value.chars().take_while(|ch| ch.is_ascii_digit()).collect();
+    if digits.is_empty() {
+        return false;
+    }
+    let unit = &value[digits.len()..];
+    !unit.is_empty()
+        && unit.chars().all(|ch| ch.is_ascii_alphabetic())
+        && [
+            "g", "gb", "u", "va", "v", "w", "vt", "a", "ah", "гб", "вт", "ва", "кг",
+        ]
+        .contains(&unit)
+}
+
+/// Стандарты и интерфейсы — характеристики, а не идентификаторы модели.
+const INTERFACE_WORDS: &[&str] = &[
+    "m.2", "m2", "nvme", "sata", "sata2", "sata3", "pcie", "pci", "sas", "scsi",
+];
+
 /// `сервре`, `аервер`, `cthdth` — это исправляемые слова-объекты, а не модель.
 /// Сравниваем исходное слово с каноническими токенами языкового движка:
 /// точное совпадение, раскладка и одна опечатка (Дамерау — Левенштейн).
@@ -500,7 +530,10 @@ fn extract_model_sku(
             || is_excluded(exclusions, &folded)
             || memory_type.as_deref().is_some_and(|value| folded == *value)
             || GENERIC_WORDS.contains(&folded.as_str())
+            || INTERFACE_WORDS.contains(&folded.as_str())
             || is_unit_word(clean)
+            || is_characteristic_token(clean)
+            || ddr_value(&folded).is_some()
             || parse_price_token(clean).is_some()
             || folded.chars().all(|ch| ch.is_ascii_digit())
         {
@@ -572,7 +605,7 @@ pub fn extract_constraints(raw: &str) -> QueryConstraints {
     } else {
         lower_original.or_else(|| extract_price_bound(&canonical, &original, false))
     };
-    let exclusions = extract_exclusions(&original, &canonical);
+    let exclusions = extract_exclusions(&original, &canonical, &raw_words);
     let brand = extract_brand(&raw_words, &exclusions);
     let (model, sku) = extract_model_sku(&raw_words, &canonical, &brand, &exclusions, &memory_type);
 
@@ -697,8 +730,16 @@ fn document_prices(doc: &Document) -> (Vec<f64>, bool) {
     (prices, missing || !seen)
 }
 
+/// Токены, сохраняющие дефис внутри составного бренда (`tp-link`, `d-link`).
+/// Общая токенизация индекса делит дефис, поэтому однословный бренд иначе не
+/// подтверждается даже структурированным полем производителя.
+fn fold_phrases(text: &str) -> Vec<String> {
+    fold(text).split_whitespace().map(str::to_string).collect()
+}
+
 fn exclusion_haystack(doc: &Document) -> Vec<String> {
     let mut text = format!("{} {} {}", doc.title, doc.sku, doc.description);
+    let mut vendor_text = String::new();
     for (key, value) in &doc.attributes {
         if matches!(
             fold(key).as_str(),
@@ -707,20 +748,33 @@ fn exclusion_haystack(doc: &Document) -> Vec<String> {
             if let AttributeValue::Text(value) = value {
                 text.push(' ');
                 text.push_str(value);
+                vendor_text.push(' ');
+                vendor_text.push_str(value);
             }
         }
     }
-    words(&text)
+    let mut out = words(&text);
+    for piece in [
+        doc.title.as_str(),
+        doc.sku.as_str(),
+        doc.description.as_str(),
+        vendor_text.as_str(),
+    ] {
+        out.extend(fold_phrases(piece));
+    }
+    out
+}
+
+fn attribute_key_matches(key: &str, keys: &[&str]) -> bool {
+    let key_tokens = words(key);
+    keys.iter()
+        .any(|wanted| key_tokens.iter().any(|token| token == wanted))
 }
 
 fn attributes_with_text(doc: &Document, keys: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
     for (key, value) in &doc.attributes {
-        let key_tokens = words(key);
-        if !keys
-            .iter()
-            .any(|wanted| key_tokens.iter().any(|token| token == wanted))
-        {
+        if !attribute_key_matches(key, keys) {
             continue;
         }
         match value {
@@ -734,7 +788,20 @@ fn attributes_with_text(doc: &Document, keys: &[&str]) -> Vec<String> {
 }
 
 fn brand_haystack(doc: &Document) -> Vec<String> {
-    attributes_with_text(doc, &["vendor", "brand", "бренд", "производитель"])
+    let keys = ["vendor", "brand", "бренд", "производитель"];
+    let mut out = attributes_with_text(doc, &keys);
+    for (key, value) in &doc.attributes {
+        if !attribute_key_matches(key, &keys) {
+            continue;
+        }
+        match value {
+            AttributeValue::Text(text) => out.extend(fold_phrases(text)),
+            AttributeValue::Number { value, unit } => {
+                out.extend(fold_phrases(&format!("{value} {unit}")));
+            }
+        }
+    }
+    out
 }
 
 fn model_haystack(doc: &Document) -> Vec<String> {
@@ -752,6 +819,35 @@ fn sku_haystack(doc: &Document) -> Vec<String> {
         &["sku", "артикул", "articul", "код"],
     ));
     out
+}
+
+/// Явная модель может быть зашифрована в артикуле: `A400` ↔ `SA400S37/240G`.
+/// Совпадение допускается только внутри структурированного поля модели/SKU и
+/// только для идентификатора с цифрой и буквой; отдельные слова текста запроса
+/// подтверждением не являются.
+fn model_token_present(needed: &str, haystack: &[String]) -> bool {
+    haystack.iter().any(|token| {
+        if token == needed {
+            return true;
+        }
+        if needed.chars().count() < 4 || token.chars().count() <= needed.chars().count() {
+            return false;
+        }
+        let Some(index) = token.find(needed) else {
+            return false;
+        };
+        // Граница сегмента: `A400` — часть `SA400S37`, но не `XA4000S37`.
+        // Продолжение цифрой меняет сам идентификатор модели.
+        let before = token[..index].chars().next_back();
+        let after = token[index + needed.len()..].chars().next();
+        if before.is_some_and(|ch| ch.is_ascii_digit())
+            || after.is_some_and(|ch| ch.is_ascii_digit())
+        {
+            return false;
+        }
+        token.chars().any(|ch| ch.is_ascii_digit())
+            && token.chars().any(|ch| ch.is_ascii_alphabetic())
+    })
 }
 
 /// Возвращает причину первого нарушенного ограничения либо `None`, если
@@ -820,7 +916,11 @@ pub fn violation_reason(c: &QueryConstraints, doc: &Document) -> Option<&'static
     if let Some(wanted) = &c.model {
         let needed = words(wanted);
         let haystack = model_haystack(doc);
-        if needed.is_empty() || !needed.iter().all(|token| haystack.contains(token)) {
+        if needed.is_empty()
+            || !needed
+                .iter()
+                .all(|token| model_token_present(token, &haystack))
+        {
             return Some("model_missing");
         }
     }

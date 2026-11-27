@@ -862,15 +862,65 @@ fn search_response(
             .search_diverse_ranked(query, Context::default(), pool, 1)
     };
     let documents = app.engine.documents();
+    // Незавершённое слово: используем иерархию каталога из реального
+    // prefix-индекса. Категория/понятие даёт товарные документы раньше
+    // текстовых совпадений по цвету, описанию и сервисным словам.
+    let mut preferred_docs: Vec<u64> = Vec::new();
+    if partial && query.trim().chars().count() >= 2 {
+        let suggestions = app.engine.suggest_products(query, 8);
+        if let Some(top) = suggestions.iter().find(|suggestion| {
+            suggestion.priority >= 85
+                && matches!(
+                    suggestion.kind,
+                    SuggestionKind::Category | SuggestionKind::Query | SuggestionKind::Brand
+                )
+        }) {
+            // Ядро уже умеет товарное намерение: прогоняем саму подсказку
+            // через тот же корректный путь, что и завершённый запрос.
+            let rewritten =
+                app.engine
+                    .search_diverse_ranked(&top.text, Context::default(), pool, 1);
+            // В категории несколько предложений одного товара: оставляем
+            // по одному представителю group_id (или названию+вендору).
+            let mut seen_groups = HashSet::new();
+            for doc_id in rewritten
+                .iter()
+                .map(|hit| hit.doc_id)
+                .chain(top.doc_ids.iter().copied())
+            {
+                let Some(&index) = app.by_id.get(&doc_id) else {
+                    continue;
+                };
+                let Some(document) = documents.get(index) else {
+                    continue;
+                };
+                let group = document
+                    .attributes
+                    .iter()
+                    .find(|(key, _)| key == "group_id")
+                    .map(|(_, value)| match value {
+                        AttributeValue::Text(text) => text.clone(),
+                        AttributeValue::Number { value, .. } => format!("{value}"),
+                    })
+                    .unwrap_or_else(|| normalize_key(&document.title));
+                if seen_groups.insert(group) {
+                    preferred_docs.push(doc_id);
+                }
+            }
+        }
+    }
     let tokens = query_tokens(query);
-    let mut picked: Vec<(u64, usize)> = hits
+    let mut picked: Vec<(u64, usize)> = preferred_docs
         .into_iter()
-        .filter_map(|hit| {
-            let index = *app.by_id.get(&hit.doc_id)?;
+        .chain(hits.into_iter().map(|hit| hit.doc_id))
+        .filter_map(|doc_id| {
+            let index = *app.by_id.get(&doc_id)?;
             let document = documents.get(index)?;
-            matches_filters(document, filters).then_some((hit.doc_id, index))
+            matches_filters(document, filters).then_some((doc_id, index))
         })
         .collect();
+    let mut seen = HashSet::new();
+    picked.retain(|(doc_id, _)| seen.insert(*doc_id));
     let candidates = picked.len();
     match filters.sort.as_str() {
         "price_asc" => {

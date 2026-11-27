@@ -1,0 +1,24 @@
+=== RED: partial "серв" before prefix-category preference ===
+CMD=curl -fsS 'http://127.0.0.1:8080/search?q=%D1%81%D0%B5%D1%80%D0%B2&partial=1'
+count= 20
+- Технологии управления и организационного развития ИИ-агенты для бизнеса и ИИ-ассистенты (ц
+- ООО «Экзамен-Медиа» Жизнь и творчество русских художников, Валентин Серов (лицензия),
+- Актив «Рутокен ЭЦП», Rutoken (смарт-карта), 3.0, серт. ФСБ
+- Актив Рутокен ЭЦП 3.0 3127, версия серт. ФСБ (КСЗ)
+RESULT=WRONG top4 contains no servers; RED confirmed
+=== GREEN: partial "серв" after prefix-category preference + group dedup ===
+CMD=curl -fsS 'http://127.0.0.1:8080/search?q=%D1%81%D0%B5%D1%80%D0%B2&partial=1'
+count= 20
+- Rack-сервер DEPO Storm 3470S2A — 1698756 RUR
+- Dell Technologies Hot Plug Redundant Power Supply 450-AKML — 33714 RUR
+- Dell Technologies Heat Sink 412-AAVEt — 208 RUR
+- Шасси SUPERMICRO SuperChassis 2U 825BTQC-R1K23LPB — 150116 RUR
+RESULT=PASS top4 are distinct real server/category items
+=== GREEN: partial "серв" after prefix-category preference ===
+CMD=curl -fsS 'http://127.0.0.1:8080/search?q=%D1%81%D0%B5%D1%80%D0%B2&partial=1'
+count= 20
+- Rack-сервер DEPO Storm 3470S2A — 1698756 RUR
+- Rack-сервер DEPO Storm 3470E2A — 1143183 RUR
+- Rack-сервер DEPO Storm 3470Z1A — 4051169 RUR
+- Rack-сервер DEPO Storm 3470U1A — 1649850 RUR
+RESULT=PASS top4=DEPO 3470S2A / 3470E2A / 3470Z1A / 3470U1A

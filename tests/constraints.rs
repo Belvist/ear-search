@@ -518,3 +518,109 @@ fn ordinary_words_are_not_model_constraints() {
         Some("R760")
     );
 }
+
+// --- Нулевая выдача: ложные ограничения из реального фида -----------------
+
+#[test]
+fn hyphenated_brand_is_confirmed_by_structured_vendor() {
+    for raw in ["коммутатор tp-link", "точка доступа tp-link"] {
+        let c = extract_constraints(raw);
+        assert_eq!(c.brand.as_deref(), Some("tp-link"), "raw={raw}, c={c:?}");
+        let vendor = plain(vec![text("vendor", "TP-LINK")]);
+        assert!(document_satisfies(&c, &vendor), "raw={raw}");
+        let other = plain(vec![text("vendor", "D-LINK")]);
+        assert_eq!(violation_reason(&c, &other), Some("brand_missing"));
+    }
+}
+
+#[test]
+fn hyphenated_brand_after_negation_is_an_exclusion_not_a_brand() {
+    let c = extract_constraints("коммутатор без d-link");
+    assert_eq!(c.brand, None, "c={c:?}");
+    assert!(c.exclusions.iter().any(|item| item == "d-link"), "c={c:?}");
+    let excluded = plain(vec![text("vendor", "D-LINK")]);
+    assert_eq!(violation_reason(&c, &excluded), Some("exclusion_present"));
+    let allowed = plain(vec![text("vendor", "TP-LINK")]);
+    assert!(document_satisfies(&c, &allowed));
+}
+
+#[test]
+fn product_line_word_is_not_a_manufacturer_constraint() {
+    for raw in ["windows 11 pro", "windows 11 home"] {
+        let c = extract_constraints(raw);
+        assert_eq!(c.brand, None, "raw={raw}, c={c:?}");
+        assert_eq!(c.model, None, "raw={raw}, c={c:?}");
+        assert_eq!(c.sku, None, "raw={raw}, c={c:?}");
+    }
+    // Явный производитель по-прежнему жёсткий.
+    let c = extract_constraints("microsoft 365 для бизнеса");
+    assert_eq!(c.brand.as_deref(), Some("microsoft"));
+    let wrong = plain(vec![text("vendor", "1C")]);
+    assert_eq!(violation_reason(&c, &wrong), Some("brand_missing"));
+}
+
+#[test]
+fn measurement_units_are_not_models_or_skus() {
+    let rack = extract_constraints("стойка серверная 42u");
+    assert_eq!(rack.model, None, "c={rack:?}");
+    assert_eq!(rack.sku, None, "c={rack:?}");
+    let port = extract_constraints("сетевая карта 10g");
+    assert_eq!(port.model, None, "c={port:?}");
+    assert_eq!(port.sku, None, "c={port:?}");
+    let ups = extract_constraints("ups 1500va");
+    assert_eq!(ups.model, None, "c={ups:?}");
+    assert_eq!(ups.sku, None, "c={ups:?}");
+    // Явный артикул с цифрой и дефисом остаётся жёстким.
+    assert_eq!(
+        extract_constraints("SYS-621P-TRT").sku.as_deref(),
+        Some("SYS-621P-TRT")
+    );
+}
+
+#[test]
+fn interface_designations_are_not_model_constraints() {
+    let c = extract_constraints("nvme m.2");
+    assert_eq!(c.model, None, "c={c:?}");
+    assert_eq!(c.sku, None, "c={c:?}");
+    assert_eq!(
+        extract_constraints("сервер R760").model.as_deref(),
+        Some("R760")
+    );
+}
+
+#[test]
+fn model_is_confirmed_inside_structured_sku_token() {
+    let c = extract_constraints("кингстон a400");
+    assert_eq!(c.model.as_deref(), Some("a400"), "c={c:?}");
+    let doc = document(
+        12,
+        "Внутренний накопитель Kingston A400 SATA3",
+        "SA400S37/240G",
+        "",
+        vec![text("vendor", "Kingston")],
+    );
+    assert!(
+        document_satisfies(&c, &doc),
+        "{:?}",
+        violation_reason(&c, &doc)
+    );
+    let different = document(13, "Kingston A500", "SA500S37/240G", "", vec![]);
+    assert_eq!(violation_reason(&c, &different), Some("model_missing"));
+    let title_only = document(14, "Kingston A400", "OTHER", "", vec![]);
+    assert_eq!(violation_reason(&c, &title_only), Some("model_missing"));
+    // A400 — сегмент артикула, а не любой подстроковый фрагмент:
+    // XA4000S37 — другая модель, цифра после совпадения меняет идентификатор.
+    let lookalike = document(15, "Kingston XA4000", "XA4000S37", "", vec![]);
+    assert_eq!(violation_reason(&c, &lookalike), Some("model_missing"));
+}
+
+#[test]
+fn cyrillic_ddr_typo_is_a_memory_type_not_a_model() {
+    let c = extract_constraints("патриот ддр4 32");
+    assert_eq!(c.memory_type.as_deref(), Some("ddr4"), "c={c:?}");
+    assert_eq!(c.model, None, "c={c:?}");
+    let doc = plain(vec![text("Тип памяти", "DDR4")]);
+    assert!(document_satisfies(&c, &doc));
+    let wrong = plain(vec![text("Тип памяти", "DDR5")]);
+    assert_eq!(violation_reason(&c, &wrong), Some("memory_type_mismatch"));
+}
