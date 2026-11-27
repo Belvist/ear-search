@@ -275,6 +275,97 @@ fn attribute_key_variants_and_currency_units_are_understood() {
 }
 
 #[test]
+fn or_with_text_and_filter_keeps_filter_only_documents() {
+    let path = scratch("or-filter");
+    let mut documents = sample();
+    documents.push(Document {
+        id: 99,
+        title: "Без текстового совпадения".to_string(),
+        sku: "CHEAP-99".to_string(),
+        description: String::new(),
+        category: "Память".to_string(),
+        attributes: vec![number("price", 1500.0, "RUB")],
+    });
+    let engine = SearchEngine::open_or_build(&path, documents).unwrap();
+    use ear_search::compiler::ast::{
+        CompiledQuery, Constraint, QueryExpr, QueryInterpretation, Range,
+    };
+    let compiled = CompiledQuery {
+        original: "ddr5 OR price<=2000".to_string(),
+        interpretations: vec![QueryInterpretation {
+            expr: QueryExpr::Or(vec![
+                QueryExpr::Term("ddr5".to_string()),
+                QueryExpr::Filter(Constraint::AttributeRange(
+                    "price".to_string(),
+                    Range {
+                        min: 0.0,
+                        max: 2000.0,
+                    },
+                )),
+            ]),
+            confidence: 1.0,
+            cost: 0.0,
+            constraints: Vec::new(),
+        }],
+    };
+    let hits = engine.search_compiled(&compiled, 20);
+    assert!(hits.iter().any(|hit| hit.doc_id == 99), "hits: {hits:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn capitalized_exclusion_term_is_folded() {
+    let path = scratch("not-case");
+    let engine = SearchEngine::open_or_build(
+        &path,
+        vec![
+            Document {
+                id: 1,
+                title: "ноутбук superfast".to_string(),
+                sku: "N-1".to_string(),
+                description: String::new(),
+                category: "Прочее".to_string(),
+                attributes: vec![number("price", 10.0, "RUB")],
+            },
+            Document {
+                id: 2,
+                title: "ноутбук slow".to_string(),
+                sku: "N-2".to_string(),
+                description: String::new(),
+                category: "Прочее".to_string(),
+                attributes: vec![number("price", 10.0, "RUB")],
+            },
+        ],
+    )
+    .unwrap();
+    let hits = engine.search_intelligent("ноутбук не Superfast", Context::default());
+    assert!(hits.iter().all(|hit| hit.doc_id != 1), "hits: {hits:?}");
+    let hits = engine.search_intelligent("ноутбук не superFast", Context::default());
+    assert!(hits.iter().all(|hit| hit.doc_id != 1), "hits: {hits:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn entity_short_designator_is_findable() {
+    let path = scratch("alias");
+    let engine = SearchEngine::open_or_build(
+        &path,
+        vec![Document {
+            id: 1,
+            title: "SRV-1".to_string(),
+            sku: "SRV-1".to_string(),
+            description: String::new(),
+            category: "Серверы".to_string(),
+            attributes: vec![number("price", 10.0, "RUB")],
+        }],
+    )
+    .unwrap();
+    let hits = engine.search_intelligent("srv", Context::default());
+    assert!(hits.iter().any(|hit| hit.doc_id == 1), "hits: {hits:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
 fn interpretation_cost_affects_its_weight() {
     let cheap = QueryInterpretation {
         expr: QueryExpr::Term("сервер".to_string()),

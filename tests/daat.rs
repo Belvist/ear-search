@@ -144,6 +144,17 @@ fn intersect_term_lists_matches_independent_intersection() {
 }
 
 #[test]
+fn and_with_missing_term_is_empty() {
+    let index = Index::build(&[doc(1, "a"), doc(2, "a b")]);
+    let terms = vec!["a".to_string(), "missing".to_string()];
+    assert!(search_daat(&index, &terms, 10, DaatMode::And, None, None).is_empty());
+    assert_eq!(
+        search_daat(&index, &terms, 10, DaatMode::Or, None, None).len(),
+        2
+    );
+}
+
+#[test]
 fn candidate_driven_path_respects_and_mode() {
     let documents: Vec<Document> = (0..12)
         .map(|index| {

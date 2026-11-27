@@ -1,0 +1,23 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.36s
+     Running tests/daat.rs (target/debug/build/ear-search/3ab408955df6c101/out/daat-3ab408955df6c101)
+
+running 1 test
+test and_with_missing_term_is_empty ... FAILED
+
+failures:
+
+---- and_with_missing_term_is_empty stdout ----
+
+thread 'and_with_missing_term_is_empty' (46444489) panicked at tests/daat.rs:150:5:
+assertion failed: search_daat(&index, &terms, 10, DaatMode::And, None, None).is_empty()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    and_with_missing_term_is_empty
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test daat`
+EXIT=101

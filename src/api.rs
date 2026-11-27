@@ -284,6 +284,20 @@ impl SearchEngine {
         base_allowed: Option<HashSet<u32>>,
     ) -> (Vec<Hit>, DaatStats) {
         let compiled = self.compile(raw_query, context);
+        self.search_compiled_impl(&compiled, k, base_allowed)
+    }
+
+    /// Исполняет уже скомпилированный запрос без повторной компиляции.
+    pub fn search_compiled(&self, compiled: &CompiledQuery, k: usize) -> Vec<Hit> {
+        self.search_compiled_impl(compiled, k, None).0
+    }
+
+    fn search_compiled_impl(
+        &self,
+        compiled: &CompiledQuery,
+        k: usize,
+        base_allowed: Option<HashSet<u32>>,
+    ) -> (Vec<Hit>, DaatStats) {
         let mut best: BTreeMap<u64, f32> = BTreeMap::new();
         let mut total_stats = DaatStats::default();
         let base_sorted: Option<Vec<u32>> = base_allowed.as_ref().map(|set| {
@@ -306,7 +320,9 @@ impl SearchEngine {
                 let excluded = if excluded_terms.is_empty() {
                     None
                 } else {
-                    Some(self.index.union_term_lists(&excluded_terms))
+                    let folded: Vec<String> =
+                        excluded_terms.iter().map(|term| fold_name(term)).collect();
+                    Some(self.index.union_term_lists(&folded))
                 };
                 if terms.is_empty() {
                     // Только отрицания: все документы, кроме исключённых.
@@ -324,13 +340,9 @@ impl SearchEngine {
                     }
                     continue;
                 }
-                let mut allowed = match mode {
-                    FastMode::And => self.index.intersect_term_lists(&terms),
-                    FastMode::Or => self.index.union_term_lists(&terms),
-                };
-                if let Some(base) = &base_sorted {
-                    allowed.retain(|doc| base.binary_search(doc).is_ok());
-                }
+                // DAAT сам обеспечивает AND/OR семантику: промежуточные
+                // intersect/union списки больше не материализуются.
+                let allowed = base_sorted.clone();
                 let daat_mode = match mode {
                     FastMode::And => DaatMode::And,
                     FastMode::Or => DaatMode::Or,
@@ -340,7 +352,7 @@ impl SearchEngine {
                     &terms,
                     k,
                     daat_mode,
-                    Some(&allowed),
+                    allowed.as_deref(),
                     excluded.as_deref(),
                 );
                 total_stats.postings_visited += stats.postings_visited;
@@ -417,6 +429,16 @@ impl SearchEngine {
                     *entry = score;
                 }
             }
+            // OR с структурированным фильтром: документ, удовлетворяющий
+            // только фильтру, должен остаться в выдаче с нулевой текстовой
+            // оценкой. Ограничиваем число добавляемых ID, чтобы не обходить
+            // каждый раз весь каталог.
+            if mode == DaatMode::Or && !is_excluded {
+                for doc_index in allowed.iter().take(k.saturating_mul(8)) {
+                    let doc_id = self.index.doc_ids()[*doc_index as usize];
+                    best.entry(doc_id).or_insert(0.0);
+                }
+            }
         }
 
         let mut hits: Vec<Hit> = best
@@ -440,10 +462,9 @@ impl SearchEngine {
             QueryExpr::Phrase(terms) => out.extend(terms.iter().cloned()),
             QueryExpr::Entity(id) => {
                 if let Some(entity) = self.knowledge.entity_by_id(*id) {
+                    // Сущность: только каноническое имя. Псевдонимы не
+                    // должны превращаться в AND-обязательные термины.
                     out.extend(crate::document::tokenize(&entity.canonical_name));
-                    for alias in &entity.aliases {
-                        out.extend(crate::document::tokenize(alias));
-                    }
                 }
             }
             QueryExpr::And(parts) | QueryExpr::Or(parts) => {

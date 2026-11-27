@@ -38,13 +38,7 @@ impl KnowledgeView for KnowledgeIndex {
         // и её суффиксы от самой длинной к shortest.
         for start in (0..parts.len()).rev() {
             let candidate = parts[start..].join(" ");
-            if let Some(entity) = self.entities().iter().find(|entity| {
-                entity.canonical_name.eq_ignore_ascii_case(&candidate)
-                    || entity
-                        .aliases
-                        .iter()
-                        .any(|alias| alias.eq_ignore_ascii_case(&candidate))
-            }) {
+            if let Some(entity) = self.entity(&candidate) {
                 return Some(entity.id);
             }
         }
@@ -52,20 +46,16 @@ impl KnowledgeView for KnowledgeIndex {
     }
 
     fn exists(&self, id: EntityId) -> bool {
-        self.entities().iter().any(|entity| entity.id == id)
+        self.entity_by_id(id).is_some()
     }
 
     fn is_brand(&self, id: EntityId) -> bool {
-        self.entities()
-            .iter()
-            .find(|entity| entity.id == id)
+        self.entity_by_id(id)
             .is_some_and(|entity| entity.entity_type == EntityType::Brand)
     }
 
     fn name(&self, id: EntityId) -> String {
-        self.entities()
-            .iter()
-            .find(|entity| entity.id == id)
+        self.entity_by_id(id)
             .map(|entity| entity.canonical_name.clone())
             .unwrap_or_default()
     }
@@ -440,14 +430,13 @@ pub(crate) fn resolve<K: KnowledgeView>(
     );
     interpretations.push(fallback_interpretation(plan, raw, knowledge));
 
-    // Одинаковые выражения оставляем один раз — с минимальной ценой.
-    let mut unique: Vec<QueryInterpretation> = Vec::new();
+    // Одинаковые выражения оставляем один раз — структурный ключ считается
+    // один раз на интерпретацию, вместо повторного Debug-форматирования
+    // при каждом сравнении (квадратичная работа на предыдущей версии).
+    let mut unique: Vec<(String, QueryInterpretation)> = Vec::new();
     for interpretation in interpretations {
-        let key = format!("{:?}|{:?}", interpretation.expr, interpretation.constraints);
-        if let Some(existing) = unique
-            .iter_mut()
-            .find(|other| format!("{:?}|{:?}", other.expr, other.constraints) == key)
-        {
+        let key = expr_key(&interpretation.expr);
+        if let Some((_, existing)) = unique.iter_mut().find(|(other, _)| *other == key) {
             if interpretation.cost < existing.cost
                 || (interpretation.cost == existing.cost
                     && interpretation.confidence > existing.confidence)
@@ -456,9 +445,35 @@ pub(crate) fn resolve<K: KnowledgeView>(
             }
             continue;
         }
-        unique.push(interpretation);
+        unique.push((key, interpretation));
     }
     unique
+        .into_iter()
+        .map(|(_, interpretation)| interpretation)
+        .collect()
+}
+
+/// Структурный ключ выражения: дешевле и стабильнее, чем Debug-строка.
+fn expr_key(expr: &QueryExpr) -> String {
+    match expr {
+        QueryExpr::Term(term) => format!("T:{term}"),
+        QueryExpr::Phrase(terms) => format!("P:{}", terms.join(",")),
+        QueryExpr::Entity(id) => format!("E:{id}"),
+        QueryExpr::And(parts) => format!(
+            "A({})",
+            parts.iter().map(expr_key).collect::<Vec<_>>().join(";")
+        ),
+        QueryExpr::Or(parts) => format!(
+            "O({})",
+            parts.iter().map(expr_key).collect::<Vec<_>>().join(";")
+        ),
+        QueryExpr::Not(inner) => format!("N({})", expr_key(inner)),
+        QueryExpr::Filter(constraint) => format!("F:{constraint:?}"),
+        QueryExpr::Relation(query) => format!(
+            "R:{}:{:?}:{:?}",
+            query.source, query.relation, query.target_hint
+        ),
+    }
 }
 
 #[cfg(test)]

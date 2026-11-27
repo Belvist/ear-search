@@ -94,9 +94,21 @@ pub fn search_daat_with_stats(
         return (Vec::new(), stats);
     }
     let mut seen = HashSet::new();
-    let mut cursors: Vec<Cursor<'_>> = terms
+    let unique_terms: Vec<&String> = terms
         .iter()
         .filter(|term| seen.insert(fold_name(term)))
+        .collect();
+    // Отсутствующий обязательный термин делает AND пустым; для OR его
+    // достаточно просто пропустить.
+    if mode == DaatMode::And
+        && unique_terms
+            .iter()
+            .any(|term| index.hot_slice(&fold_name(term)).is_none())
+    {
+        return (Vec::new(), stats);
+    }
+    let mut cursors: Vec<Cursor<'_>> = unique_terms
+        .iter()
         .filter_map(|term| {
             index
                 .hot_slice(&fold_name(term))
