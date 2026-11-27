@@ -58,6 +58,14 @@ impl TermDictionary {
         self.terms.get(term).copied().unwrap_or(0)
     }
 
+    /// Все термины словаря в детерминированном порядке.
+    ///
+    /// Используется построителем индекса опечаток, которому нельзя ограничивать
+    /// кандидатов первой буквой. Существующий `candidates()` сохраняется.
+    pub fn all_terms(&self) -> impl Iterator<Item = &str> + '_ {
+        self.terms.keys().map(String::as_str)
+    }
+
     /// Кандидаты на исправление опечатки: близкая длина и общая первая буква.
     pub fn candidates(&self, token: &str) -> Vec<&str> {
         let length = token.chars().count();

@@ -1,4 +1,4 @@
-   Compiling ear-search v0.1.0 (/Users/earflow/Downloads/ear-search)
+   Compiling ear-search v0.1.0 (<repo>)
 warning: unused import: `BLOCK_SIZE`
  --> src/execution/wand.rs:4:41
   |

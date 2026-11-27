@@ -5,10 +5,12 @@
 //! полный перебор и собственный формат хранения.
 
 pub mod api;
+pub mod compiler;
 pub mod compression;
 pub mod document;
 pub mod execution;
 pub mod index;
+pub mod knowledge;
 pub mod language;
 pub mod optimizer;
 pub mod storage;

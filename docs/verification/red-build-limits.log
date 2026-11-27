@@ -1,4 +1,4 @@
-   Compiling ear-search v0.1.0 (/Users/earflow/Downloads/ear-search)
+   Compiling ear-search v0.1.0 (<repo>)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.05s
      Running tests/foundation.rs (target/debug/build/ear-search/239a5dab45e8c3a6/out/foundation-239a5dab45e8c3a6)
 

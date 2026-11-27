@@ -1,0 +1,22 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.60s
+     Running tests/query_intelligence.rs (target/debug/build/ear-search/9cce1f5329dcfc77/out/query_intelligence-9cce1f5329dcfc77)
+
+running 1 test
+test or_branches_are_not_intersected ... FAILED
+
+failures:
+
+---- or_branches_are_not_intersected stdout ----
+
+thread 'or_branches_are_not_intersected' (44768698) panicked at tests/query_intelligence.rs:172:5:
+hits: []
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    or_branches_are_not_intersected
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `--test query_intelligence`

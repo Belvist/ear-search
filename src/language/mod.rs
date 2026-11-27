@@ -10,7 +10,9 @@
 use crate::document::tokenize;
 use std::cmp::Ordering;
 
+pub mod correction;
 pub mod dictionary;
+pub mod lattice;
 
 /// Единый порог уверенности: варианты ниже него не участвуют в поиске.
 pub const MIN_ALTERNATIVE_CONFIDENCE: f32 = 0.35;

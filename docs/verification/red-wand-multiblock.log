@@ -1,4 +1,4 @@
-   Compiling ear-search v0.1.0 (/Users/earflow/Downloads/ear-search)
+   Compiling ear-search v0.1.0 (<repo>)
 warning: method `skip_current_block` is never used
   --> src/execution/wand.rs:39:8
    |

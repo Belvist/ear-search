@@ -266,25 +266,31 @@ impl Index {
     }
 
     pub fn search_bm25f(&self, terms: &[String]) -> Vec<Hit> {
-        let mut scores: BTreeMap<usize, f32> = BTreeMap::new();
-        let mut seen = HashSet::new();
-        for term in terms {
-            if !seen.insert(term.as_str()) {
-                continue;
-            }
-            let Some(list) = self.postings.get(term) else {
-                continue;
-            };
-            for posting in list {
-                *scores.entry(posting.doc_index as usize).or_insert(0.0) += posting.contribution;
-            }
-        }
+        self.search_bm25f_allowed(terms, None)
+    }
+
+    /// Полный BM25F с фильтрацией внутри обхода постнг-списков.
+    pub fn search_bm25f_allowed(
+        &self,
+        terms: &[String],
+        allowed: Option<&HashSet<u32>>,
+    ) -> Vec<Hit> {
+        let scores = self.scores_for_terms(terms, allowed);
         sort_hits(scores, &self.doc_ids)
     }
 
     /// Top-K через бинарную кучу: без полной сортировки кандидатов.
     pub fn search_top_k(&self, terms: &[String], k: usize) -> Vec<Hit> {
-        let scores = self.scores_for_terms(terms);
+        self.search_top_k_allowed(terms, k, None)
+    }
+
+    pub fn search_top_k_allowed(
+        &self,
+        terms: &[String],
+        k: usize,
+        allowed: Option<&HashSet<u32>>,
+    ) -> Vec<Hit> {
+        let scores = self.scores_for_terms(terms, allowed);
         select_top_k(
             scores.into_iter().map(|(doc_index, score)| HeapItem {
                 doc_index,
@@ -301,7 +307,11 @@ impl Index {
         .collect()
     }
 
-    fn scores_for_terms(&self, terms: &[String]) -> BTreeMap<usize, f32> {
+    fn scores_for_terms(
+        &self,
+        terms: &[String],
+        allowed: Option<&HashSet<u32>>,
+    ) -> BTreeMap<usize, f32> {
         let mut scores: BTreeMap<usize, f32> = BTreeMap::new();
         let mut seen = HashSet::new();
         for term in terms {
@@ -312,6 +322,9 @@ impl Index {
                 continue;
             };
             for posting in list {
+                if allowed.is_some_and(|set| !set.contains(&posting.doc_index)) {
+                    continue;
+                }
                 *scores.entry(posting.doc_index as usize).or_insert(0.0) += posting.contribution;
             }
         }
@@ -320,6 +333,15 @@ impl Index {
 
     /// Верхняя оценка блока для Block-Max WAND.
     pub fn block_max(&self, term: &str, block_index: usize) -> Option<f32> {
+        self.block_max_allowed(term, block_index, None)
+    }
+
+    pub fn block_max_allowed(
+        &self,
+        term: &str,
+        block_index: usize,
+        allowed: Option<&HashSet<u32>>,
+    ) -> Option<f32> {
         let list = self.postings.get(term)?;
         let start = block_index * BLOCK_SIZE;
         if start >= list.len() {
@@ -329,6 +351,7 @@ impl Index {
         Some(
             list[start..end]
                 .iter()
+                .filter(|posting| allowed.is_none_or(|set| set.contains(&posting.doc_index)))
                 .map(|posting| posting.contribution)
                 .fold(f32::NEG_INFINITY, f32::max),
         )

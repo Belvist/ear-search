@@ -1,0 +1,4 @@
+DATASET=synthetic NOT softline-feed
+documents=10000 generation_ms=5 build_ms=209 index_bytes=1303375
+queries=100 filter=price[100,120] AND cat0 threads=1 layer=in-process
+p50_ns=87708 p95_ns=368541 p99_ns=932417 nonempty_queries=74 filters_never_violated=true

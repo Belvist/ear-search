@@ -1,6 +1,6 @@
 use ear_search::api::{SearchEngine, SearchFilters};
 use ear_search::document::{AttributeValue, Document};
-use ear_search::execution::wand::search_wand;
+use ear_search::execution::wand::{search_wand, search_wand_allowed};
 use ear_search::index::numeric::{CategoryIndex, NumericIndex, NumericRange};
 use ear_search::index::reference::bm25f_brute_force;
 use ear_search::index::Index;
@@ -181,6 +181,39 @@ fn numeric_and_category_filters_are_hard_constraints() {
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].doc_id, 1);
     std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn filtered_wand_matches_filtered_brute_force() {
+    let vocabulary = ["сервер", "ram", "windows", "ddr5", "gb", "64"];
+    let mut rng = Rng(0xABCD_EF01_2345_6789);
+    for _ in 0..60 {
+        let documents: Vec<Document> = (0..1 + rng.below(90))
+            .map(|index| {
+                let title = (0..4)
+                    .map(|_| vocabulary[rng.below(vocabulary.len())])
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                document(500 + index as u64, &title, "", "Серверы", 100.0)
+            })
+            .collect();
+        let terms: Vec<String> = (0..1 + rng.below(3))
+            .map(|_| vocabulary[rng.below(vocabulary.len())].to_string())
+            .collect();
+        let allowed: std::collections::HashSet<u32> = (0..documents.len() as u32)
+            .filter(|_| rng.below(2) == 0)
+            .collect();
+        let index = Index::build(&documents);
+        let expected: Vec<_> = index
+            .search_bm25f_allowed(&terms, Some(&allowed))
+            .into_iter()
+            .take(5)
+            .collect();
+        assert_eq!(
+            search_wand_allowed(&index, &terms, 5, Some(&allowed)),
+            expected
+        );
+    }
 }
 
 #[test]

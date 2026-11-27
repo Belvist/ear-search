@@ -1,0 +1,22 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.22s
+     Running tests/query_intelligence.rs (target/debug/build/ear-search/9cce1f5329dcfc77/out/query_intelligence-9cce1f5329dcfc77)
+
+running 1 test
+test relation_edges_find_documents_without_text_mentions ... FAILED
+
+failures:
+
+---- relation_edges_find_documents_without_text_mentions stdout ----
+
+thread 'relation_edges_find_documents_without_text_mentions' (44828008) panicked at tests/query_intelligence.rs:259:5:
+hits: [Hit { doc_id: 5, score: 0.54051006 }, Hit { doc_id: 4, score: 0.5134273 }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    relation_edges_find_documents_without_text_mentions
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--test query_intelligence`

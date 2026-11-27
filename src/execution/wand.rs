@@ -1,4 +1,4 @@
-//! Block-Max WAND с проверяемыми верхними оценками.
+//! Block-Max WAND с проверяемыми верхними оценками и фильтрацией ID.
 
 use crate::execution::topk::{select_top_k, HeapItem};
 use crate::index::{Hit, Index, Posting, BLOCK_SIZE};
@@ -17,20 +17,38 @@ impl<'a> Cursor<'a> {
             .map(|posting| posting.doc_index)
     }
 
-    fn block_max(&self, index: &Index) -> f32 {
-        index
-            .block_max(self.term, self.position / BLOCK_SIZE)
-            .unwrap_or(f32::NEG_INFINITY)
+    fn is_disallowed(&self, allowed: Option<&HashSet<u32>>) -> bool {
+        allowed.is_some_and(|set| {
+            self.list
+                .get(self.position)
+                .is_some_and(|posting| !set.contains(&posting.doc_index))
+        })
     }
 
-    fn advance_to(&mut self, doc_index: u32) {
-        while self.position < self.list.len() && self.list[self.position].doc_index < doc_index {
+    fn skip_disallowed(&mut self, allowed: Option<&HashSet<u32>>) {
+        while self.position < self.list.len() && self.is_disallowed(allowed) {
             self.position += 1;
         }
     }
 
-    fn advance_past(&mut self, doc_index: u32) {
-        while self.position < self.list.len() && self.list[self.position].doc_index <= doc_index {
+    fn block_max(&self, index: &Index, allowed: Option<&HashSet<u32>>) -> f32 {
+        index
+            .block_max_allowed(self.term, self.position / BLOCK_SIZE, allowed)
+            .unwrap_or(f32::NEG_INFINITY)
+    }
+
+    fn advance_to(&mut self, doc_index: u32, allowed: Option<&HashSet<u32>>) {
+        while self.position < self.list.len()
+            && (self.list[self.position].doc_index < doc_index || self.is_disallowed(allowed))
+        {
+            self.position += 1;
+        }
+    }
+
+    fn advance_past(&mut self, doc_index: u32, allowed: Option<&HashSet<u32>>) {
+        while self.position < self.list.len()
+            && (self.list[self.position].doc_index <= doc_index || self.is_disallowed(allowed))
+        {
             self.position += 1;
         }
     }
@@ -42,8 +60,17 @@ impl<'a> Cursor<'a> {
     }
 }
 
-/// Возвращает k лучших документов. Верхние оценки берутся из блоков индекса.
 pub fn search_wand(index: &Index, terms: &[String], k: usize) -> Vec<Hit> {
+    search_wand_allowed(index, terms, k, None)
+}
+
+/// Возвращает k лучших документов среди допустимых ID.
+pub fn search_wand_allowed(
+    index: &Index,
+    terms: &[String],
+    k: usize,
+    allowed: Option<&HashSet<u32>>,
+) -> Vec<Hit> {
     if k == 0 {
         return Vec::new();
     }
@@ -68,6 +95,9 @@ pub fn search_wand(index: &Index, terms: &[String], k: usize) -> Vec<Hit> {
 
     let mut top: Vec<HeapItem> = Vec::new();
     loop {
+        for cursor in &mut cursors {
+            cursor.skip_disallowed(allowed);
+        }
         cursors.retain(|cursor| cursor.position < cursor.list.len());
         if cursors.is_empty() {
             break;
@@ -86,7 +116,7 @@ pub fn search_wand(index: &Index, terms: &[String], k: usize) -> Vec<Hit> {
         let mut sum = 0.0f32;
         let mut pivot = None;
         for &cursor_index in &order {
-            sum += cursors[cursor_index].block_max(index);
+            sum += cursors[cursor_index].block_max(index, allowed);
             if sum > threshold {
                 pivot = Some(cursor_index);
                 break;
@@ -94,14 +124,13 @@ pub fn search_wand(index: &Index, terms: &[String], k: usize) -> Vec<Hit> {
         }
         let Some(pivot_index) = pivot else {
             // Сумма верхних оценок текущих блоков не дотягивает до порога.
-            // Безопасно пропустить весь блок у термина с минимальной оценкой:
-            // документы в нём не могут превзойти порог. Прерывание цикла здесь
-            // было бы ошибкой — следующий блок может содержать лучший документ.
+            // Безопасно пропустить весь блок у термина с минимальной оценкой.
             let smallest = cursors
                 .iter()
                 .enumerate()
                 .min_by(|(_, left), (_, right)| {
-                    left.block_max(index).total_cmp(&right.block_max(index))
+                    left.block_max(index, allowed)
+                        .total_cmp(&right.block_max(index, allowed))
                 })
                 .map(|(cursor_index, _)| cursor_index);
             if let Some(cursor_index) = smallest {
@@ -113,7 +142,7 @@ pub fn search_wand(index: &Index, terms: &[String], k: usize) -> Vec<Hit> {
 
         let mut score = 0.0f32;
         for cursor in &mut cursors {
-            cursor.advance_to(pivot_doc);
+            cursor.advance_to(pivot_doc, allowed);
             if cursor.current_doc() == Some(pivot_doc) {
                 score += cursor.list[cursor.position].contribution;
             }
@@ -127,7 +156,7 @@ pub fn search_wand(index: &Index, terms: &[String], k: usize) -> Vec<Hit> {
             top = select_top_k(top.into_iter(), k);
         }
         for cursor in &mut cursors {
-            cursor.advance_past(pivot_doc);
+            cursor.advance_past(pivot_doc, allowed);
         }
     }
 

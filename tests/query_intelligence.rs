@@ -1,0 +1,292 @@
+use ear_search::api::{interpretation_weight, SearchEngine};
+use ear_search::compiler::ast::{Constraint, QueryExpr, QueryInterpretation, RelationType};
+use ear_search::document::{AttributeValue, Document};
+use ear_search::language::Context;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+fn scratch(name: &str) -> PathBuf {
+    let sequence = COUNTER.fetch_add(1, Ordering::Relaxed);
+    std::env::temp_dir().join(format!(
+        "ear-search-qi-{name}-{}-{sequence}.idx",
+        std::process::id()
+    ))
+}
+
+fn number(name: &str, value: f64, unit: &str) -> (String, AttributeValue) {
+    (
+        name.to_string(),
+        AttributeValue::Number {
+            value,
+            unit: unit.to_string(),
+        },
+    )
+}
+
+fn text(name: &str, value: &str) -> (String, AttributeValue) {
+    (name.to_string(), AttributeValue::Text(value.to_string()))
+}
+
+fn sample() -> Vec<Document> {
+    vec![
+        Document {
+            id: 1,
+            title: "Сервер DDR5 64 GB".to_string(),
+            sku: "SRV-R760".to_string(),
+            description: "серверное оборудование для 1с".to_string(),
+            category: "Серверы".to_string(),
+            attributes: vec![number("price", 250000.0, "RUB")],
+        },
+        Document {
+            id: 2,
+            title: "Оперативная память DDR5 64 ГБ".to_string(),
+            sku: "RAM-64".to_string(),
+            description: "модуль Kingston".to_string(),
+            category: "Память".to_string(),
+            attributes: vec![
+                number("price", 30000.0, "RUB"),
+                number("memory", 64.0, "ГБ"),
+                text("compatible_with", "dell r760"),
+            ],
+        },
+        Document {
+            id: 3,
+            title: "Windows Server".to_string(),
+            sku: "WIN-PRO".to_string(),
+            description: "лицензия без подписки".to_string(),
+            category: "ПО".to_string(),
+            attributes: vec![number("price", 100000.0, "RUB")],
+        },
+        Document {
+            id: 4,
+            title: "VMware vSphere".to_string(),
+            sku: "VMW-VS".to_string(),
+            description: "виртуализация".to_string(),
+            category: "ПО".to_string(),
+            attributes: vec![number("price", 200000.0, "RUB")],
+        },
+        Document {
+            id: 5,
+            title: "Совместимый аналог VMware".to_string(),
+            sku: "ALT-VMW".to_string(),
+            description: "альтернатива vmware".to_string(),
+            category: "ПО".to_string(),
+            attributes: vec![
+                number("price", 150000.0, "RUB"),
+                text("alternative_to", "vmware"),
+            ],
+        },
+        Document {
+            id: 6,
+            title: "ИБП 1500 Вт".to_string(),
+            sku: "UPS-1500".to_string(),
+            description: "источник бесперебойного питания".to_string(),
+            category: "Серверы".to_string(),
+            attributes: vec![
+                number("price", 50000.0, "RUB"),
+                number("power", 1500.0, "Вт"),
+            ],
+        },
+        Document {
+            id: 7,
+            title: "Альтернативная система".to_string(),
+            sku: "ALT-2".to_string(),
+            description: "проверенная замена".to_string(),
+            category: "ПО".to_string(),
+            attributes: vec![
+                number("price", 120000.0, "RUB"),
+                text("alternative_to", "VMware vSphere"),
+            ],
+        },
+        Document {
+            id: 8,
+            title: "Ноут HPE".to_string(),
+            sku: "HPE-1".to_string(),
+            description: "ноутбук r760".to_string(),
+            category: "Ноутбуки".to_string(),
+            attributes: vec![number("price", 90000.0, "RUB")],
+        },
+        Document {
+            id: 9,
+            title: "Ноут Acer".to_string(),
+            sku: "ACER-1".to_string(),
+            description: "ноутбук acer".to_string(),
+            category: "Ноутбуки".to_string(),
+            attributes: vec![number("price", 80000.0, "RUB")],
+        },
+        Document {
+            id: 10,
+            title: "Модуль 32 ГБ".to_string(),
+            sku: "MEM-32".to_string(),
+            description: "память".to_string(),
+            category: "Память".to_string(),
+            attributes: vec![
+                number("price", 1500.0, "RUB"),
+                number("capacity", 32.0, "ГБ"),
+            ],
+        },
+    ]
+}
+
+#[test]
+fn ast_is_deterministic_and_supports_ambiguity() {
+    let path = scratch("ast");
+    let engine = SearchEngine::open_or_build(&path, sample()).unwrap();
+    let first = engine.compile("сервак под 1с до 300к без винды", Context::default());
+    let second = engine.compile("сервак под 1с до 300к без винды", Context::default());
+    assert_eq!(first, second);
+    assert!(first.interpretations.len() >= 2);
+    assert!(first
+        .interpretations
+        .iter()
+        .any(|item| item.constraints.iter().any(
+            |constraint| matches!(constraint, Constraint::AttributeRange(key, _) if key == "price")
+        )));
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn explicit_price_constraint_is_never_violated() {
+    let path = scratch("price");
+    let engine = SearchEngine::open_or_build(&path, sample()).unwrap();
+    let hits = engine.search_intelligent("сервер до 300к", Context::default());
+    assert!(!hits.is_empty());
+    for hit in &hits {
+        let document = &engine.documents()[hit.doc_id as usize];
+        let price = document
+            .attributes
+            .iter()
+            .find(|(key, _)| key == "price")
+            .unwrap();
+        assert!(
+            matches!(price.1, AttributeValue::Number { value, .. } if value <= 300000.0),
+            "hard constraint violated: {hit:?}"
+        );
+    }
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn typo_in_first_letter_is_corrected() {
+    let path = scratch("typo");
+    let engine = SearchEngine::open_or_build(&path, sample()).unwrap();
+    let compiled = engine.compile("аервер", Context::default());
+    assert!(compiled.interpretations.iter().any(|item| matches!(
+        &item.expr,
+        QueryExpr::Term(term) if term == "сервер"
+    )));
+    let hits = engine.search_intelligent("аервер", Context::default());
+    assert_eq!(hits.first().map(|hit| hit.doc_id), Some(1));
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn technical_skus_are_not_destroyed() {
+    let path = scratch("sku");
+    let engine = SearchEngine::open_or_build(&path, sample()).unwrap();
+    let compiled = engine.compile("dell R760", Context::default());
+    let debug = format!("{:?}", compiled);
+    assert!(debug.to_lowercase().contains("r760"));
+    assert_eq!(compiled.original, "dell R760");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn filter_only_query_is_supported() {
+    let path = scratch("filter-only");
+    let engine = SearchEngine::open_or_build(&path, sample()).unwrap();
+    let hits = engine.search_intelligent("от 1500 вт", Context::default());
+    assert!(hits.iter().any(|hit| hit.doc_id == 6), "hits: {hits:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn or_branches_are_not_intersected() {
+    let path = scratch("or");
+    let engine = SearchEngine::open_or_build(&path, sample()).unwrap();
+    let hits = engine.search_intelligent("ddr5 32 или 64 гб", Context::default());
+    assert!(hits.iter().any(|hit| hit.doc_id == 2), "hits: {hits:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn relation_queries_use_explicit_catalog_attributes() {
+    let path = scratch("relation");
+    let engine = SearchEngine::open_or_build(&path, sample()).unwrap();
+    let compiled = engine.compile("аналог vmware", Context::default());
+    assert!(compiled.interpretations.iter().any(|item| matches!(
+        &item.expr,
+        QueryExpr::Relation(query) if query.relation == RelationType::Alternative
+    )));
+    let hits = engine.search_intelligent("аналог vmware", Context::default());
+    assert!(hits.iter().any(|hit| hit.doc_id == 5), "hits: {hits:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn capitalized_entity_names_are_searchable() {
+    let path = scratch("capitalized");
+    let engine = SearchEngine::open_or_build(&path, sample()).unwrap();
+    for query in ["Kingston", "KINGSTON", "DDR5", "HPE"] {
+        let hits = engine.search_intelligent(query, Context::default());
+        assert!(!hits.is_empty(), "query {query} returned no hits");
+    }
+    assert_eq!(
+        engine.search_intelligent("Kingston", Context::default())[0].doc_id,
+        2
+    );
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn explicit_negation_is_enforced() {
+    let path = scratch("negation");
+    let engine = SearchEngine::open_or_build(&path, sample()).unwrap();
+    let hits = engine.search_intelligent("ноут не r760", Context::default());
+    assert!(hits.iter().all(|hit| hit.doc_id != 8), "hits: {hits:?}");
+    let hits = engine.search_intelligent("ноут не acer", Context::default());
+    assert!(hits.iter().all(|hit| hit.doc_id != 9), "hits: {hits:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn relation_edges_find_documents_without_text_mentions() {
+    let path = scratch("relation-edge");
+    let engine = SearchEngine::open_or_build(&path, sample()).unwrap();
+    let hits = engine.search_intelligent("аналог vmware", Context::default());
+    assert!(hits.iter().any(|hit| hit.doc_id == 7), "hits: {hits:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn attribute_key_variants_and_currency_units_are_understood() {
+    let path = scratch("units");
+    let engine = SearchEngine::open_or_build(&path, sample()).unwrap();
+    let memory = engine.search_intelligent("от 32 гб", Context::default());
+    assert!(
+        memory.iter().any(|hit| hit.doc_id == 10),
+        "hits: {memory:?}"
+    );
+    let price = engine.search_intelligent("до 2000 руб", Context::default());
+    assert!(price.iter().any(|hit| hit.doc_id == 10), "hits: {price:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn interpretation_cost_affects_its_weight() {
+    let cheap = QueryInterpretation {
+        expr: QueryExpr::Term("сервер".to_string()),
+        confidence: 0.8,
+        cost: 0.0,
+        constraints: Vec::new(),
+    };
+    let expensive = QueryInterpretation {
+        expr: QueryExpr::Term("сервер".to_string()),
+        confidence: 0.8,
+        cost: 0.5,
+        constraints: Vec::new(),
+    };
+    assert!(interpretation_weight(&cheap) > interpretation_weight(&expensive));
+}
