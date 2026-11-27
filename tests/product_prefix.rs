@@ -12,15 +12,20 @@ pub use ear_search::language;
 mod product_prefix;
 
 use document::{AttributeValue, Document};
-use product_prefix::{ProductPrefixIndex, Suggestion, SuggestionKind};
+use product_prefix::{
+    ProductPrefixIndex, Suggestion, SuggestionKind, PRIORITY_BRAND_MODEL, PRIORITY_CATEGORY,
+    PRIORITY_CONCEPT, PRIORITY_DESCRIPTION, PRIORITY_EXACT_SKU, PRIORITY_PARAM,
+    PRIORITY_TITLE_START, PRIORITY_TITLE_WORD,
+};
 
-fn document(
+fn document_with_description(
     id: u64,
     title: &str,
     sku: &str,
     category: &str,
     vendor: &str,
     params: &[(&str, &str)],
+    description: &str,
 ) -> Document {
     let mut attributes = Vec::new();
     if !vendor.is_empty() {
@@ -47,10 +52,21 @@ fn document(
         id,
         title: title.to_owned(),
         sku: sku.to_owned(),
-        description: String::new(),
+        description: description.to_owned(),
         category: category.to_owned(),
         attributes,
     }
+}
+
+fn document(
+    id: u64,
+    title: &str,
+    sku: &str,
+    category: &str,
+    vendor: &str,
+    params: &[(&str, &str)],
+) -> Document {
+    document_with_description(id, title, sku, category, vendor, params, "")
 }
 
 fn fixtures() -> Vec<Document> {
@@ -218,6 +234,75 @@ fn fixtures() -> Vec<Document> {
     ]
 }
 
+/// Отдельный набор для проверки приоритетов полей и коротких префиксов.
+fn priority_fixtures() -> Vec<Document> {
+    vec![
+        document_with_description(
+            100,
+            "Сервер DEPO Storm 310",
+            "DEPO-310",
+            "Серверы / Стойкие",
+            "DEPO",
+            &[("память", "DDR4")],
+            "",
+        ),
+        document_with_description(
+            101,
+            "Сервер Supermicro SYS-620",
+            "SYS-620",
+            "Серверы / Стойкие",
+            "Supermicro",
+            &[],
+            "",
+        ),
+        document_with_description(
+            102,
+            "Серверная платформа Dell R750",
+            "DELL-R750",
+            "Серверы / Платформы",
+            "Dell",
+            &[],
+            "",
+        ),
+        document_with_description(
+            103,
+            "Серверное ПО Microsoft Windows Server",
+            "WSRV-2022",
+            "ПО / Серверное ПО",
+            "Microsoft",
+            &[],
+            "",
+        ),
+        document_with_description(
+            104,
+            "Сертификат SSL Sectigo",
+            "SSL-SEC",
+            "Сертификаты / SSL",
+            "Sectigo",
+            &[],
+            "",
+        ),
+        document_with_description(
+            105,
+            "Клавиатура механическая Logitech",
+            "LOG-KB-GRAY",
+            "Периферия / Клавиатуры",
+            "Logitech",
+            &[("цвет", "серый")],
+            "Серый корпус, тихие переключатели",
+        ),
+        document_with_description(
+            106,
+            "Сервис ИИ для аналитики",
+            "AI-SVC",
+            "Услуги / ИИ",
+            "AI Lab",
+            &[],
+            "Сервис машинного обучения",
+        ),
+    ]
+}
+
 fn texts(suggestions: &[Suggestion]) -> Vec<String> {
     suggestions.iter().map(|s| s.text.clone()).collect()
 }
@@ -236,6 +321,13 @@ fn find<'a>(suggestions: &'a [Suggestion], text: &str) -> &'a Suggestion {
     suggestions
         .iter()
         .find(|s| s.text == text)
+        .unwrap_or_else(|| panic!("нет подсказки {text:?} в {:?}", texts(suggestions)))
+}
+
+fn position(suggestions: &[Suggestion], text: &str) -> usize {
+    suggestions
+        .iter()
+        .position(|s| s.text == text)
         .unwrap_or_else(|| panic!("нет подсказки {text:?} в {:?}", texts(suggestions)))
 }
 
@@ -374,24 +466,24 @@ fn ranking_is_deterministic_and_doc_ids_are_capped() {
             document(
                 100 + i,
                 &format!("Сервер Dell PowerEdge R{}", 700 + i),
-                &format!("DELL-R{}", 700 + i),
+                &format!("SRV-{}", 700 + i),
                 "Серверы / Стойкие",
-                "Dell",
+                "Acme",
                 &[],
             )
         })
         .collect();
     let big = ProductPrefixIndex::build(&many);
-    let big_result = big.suggest("dell", 20);
-    let brand = find(&big_result, "Dell");
+    let big_result = big.suggest("acme", 20);
+    let brand = find(&big_result, "Acme");
     assert_eq!(brand.popularity, 30);
     assert_eq!(brand.doc_ids, (100..108).collect::<Vec<u64>>());
     assert_eq!(
         brand,
         find(
             &ProductPrefixIndex::build(&many.iter().rev().cloned().collect::<Vec<_>>())
-                .suggest("dell", 20),
-            "Dell"
+                .suggest("acme", 20),
+            "Acme"
         )
     );
 }
@@ -400,20 +492,22 @@ fn ranking_is_deterministic_and_doc_ids_are_capped() {
 fn ranking_order_and_all_kinds() {
     let index = ProductPrefixIndex::build(&fixtures());
     let result = index.suggest("dell", 20);
-    assert_eq!(result[0].kind, SuggestionKind::Query);
-    assert_eq!(result[0].text, "Серверы Dell");
-    assert_eq!(result[1].kind, SuggestionKind::Brand);
-    assert_eq!(result[1].text, "Dell");
-    assert!(result[2..]
-        .iter()
-        .all(|suggestion| suggestion.kind == SuggestionKind::Product));
-    let product_texts = texts(&result[2..]);
-    let mut sorted = product_texts.clone();
-    sorted.sort();
-    assert_eq!(
-        product_texts, sorted,
-        "равные популярности ломаются текстом"
-    );
+    // Артикула DELL-... — точное совпадение, оно сильнее категории и бренда.
+    assert_eq!(result[0].priority, PRIORITY_EXACT_SKU);
+    assert_eq!(find(&result, "Серверы Dell").priority, PRIORITY_CATEGORY);
+    assert_eq!(find(&result, "Dell").priority, PRIORITY_BRAND_MODEL);
+    for pair in result.windows(2) {
+        assert!(
+            pair[0].priority >= pair[1].priority,
+            "приоритеты не убывают"
+        );
+        if pair[0].priority == pair[1].priority {
+            assert!(
+                pair[0].kind <= pair[1].kind,
+                "равный приоритет ломается видом"
+            );
+        }
+    }
 
     let category = index.suggest("стойкие", 20);
     assert!(category.iter().any(|suggestion| {
@@ -437,4 +531,231 @@ fn limit_and_missing_prefix() {
     assert!(empty.suggest("dell", 10).is_empty());
     assert!(!index.is_empty());
     assert_ne!(index.len(), 0);
+}
+
+// ------------------------------------------------ приоритеты полей (Agent B)
+
+#[test]
+fn priority_constants_match_contract() {
+    assert_eq!(PRIORITY_EXACT_SKU, 100);
+    assert_eq!(PRIORITY_CONCEPT, 95);
+    assert_eq!(PRIORITY_TITLE_START, 90);
+    assert_eq!(PRIORITY_CATEGORY, 85);
+    assert_eq!(PRIORITY_BRAND_MODEL, 80);
+    assert_eq!(PRIORITY_TITLE_WORD, 60);
+    assert_eq!(PRIORITY_PARAM, 25);
+    assert_eq!(PRIORITY_DESCRIPTION, 10);
+}
+
+/// Строит каталог из одного документа: в нём уникальный токен встречается
+/// ровно в одном поле, что позволяет изолированно проверить его приоритет.
+fn top_priority(document: Document, prefix: &str) -> i32 {
+    let index = ProductPrefixIndex::build(&[document]);
+    let result = index.suggest(prefix, 20);
+    assert!(!result.is_empty(), "нет подсказки для {prefix:?}");
+    result[0].priority
+}
+
+#[test]
+fn priority_ordering_for_all_eight_sources() {
+    let cases: [(Document, &str, i32); 8] = [
+        (
+            document(1, "Устройство", "ABC123", "Прочее", "V", &[]),
+            "abc123",
+            PRIORITY_EXACT_SKU,
+        ),
+        (
+            document(2, "Устройство", "SKU2", "Концепты / Разное", "V", &[]),
+            "концепты",
+            PRIORITY_CONCEPT,
+        ),
+        (
+            document(3, "ЗаголовокУстройства девайс", "SKU3", "Прочее", "V", &[]),
+            "заголовокустройства",
+            PRIORITY_TITLE_START,
+        ),
+        (
+            document(4, "Устройство", "SKU4", "Родитель / Лист", "V", &[]),
+            "лист",
+            PRIORITY_CATEGORY,
+        ),
+        (
+            document(5, "Устройство", "SKU5", "", "БрендМодель", &[]),
+            "брендмодель",
+            PRIORITY_BRAND_MODEL,
+        ),
+        (
+            document(6, "Устройство ВнутриНазвания", "SKU6", "Прочее", "V", &[]),
+            "внутриназвания",
+            PRIORITY_TITLE_WORD,
+        ),
+        (
+            document(
+                7,
+                "Устройство",
+                "SKU7",
+                "Прочее",
+                "V",
+                &[("цвет", "ПараметрТех")],
+            ),
+            "параметртех",
+            PRIORITY_PARAM,
+        ),
+        (
+            document_with_description(
+                8,
+                "Устройство",
+                "SKU8",
+                "Прочее",
+                "V",
+                &[],
+                "ОписаниеТовара",
+            ),
+            "описаниетовара",
+            PRIORITY_DESCRIPTION,
+        ),
+    ];
+
+    for (doc, prefix, expected) in cases {
+        assert_eq!(
+            top_priority(doc, prefix),
+            expected,
+            "неверный приоритет источника для {prefix:?}"
+        );
+    }
+}
+
+#[test]
+fn short_prefix_ser_ranks_product_concepts_first() {
+    let index = ProductPrefixIndex::build(&priority_fixtures());
+    let result = index.suggest("сер", 20);
+
+    let top = &result[0];
+    assert!(
+        matches!(top.kind, SuggestionKind::Category | SuggestionKind::Product),
+        "первой должна быть категория/товар, а не {top:?}"
+    );
+    assert!(
+        top.text.to_lowercase().contains("сервер"),
+        "ожидалось понятие «Серверы»: {:?}",
+        texts(&result)
+    );
+    assert!(top.priority >= PRIORITY_CATEGORY, "{top:?}");
+    assert_eq!(find(&result, "Серверы").priority, PRIORITY_CONCEPT);
+
+    // Короткий префикс допускает несколько намерений, но они ниже понятий.
+    assert!(
+        result.iter().any(|s| s.text.contains("Серверное ПО")),
+        "ПО должно оставаться в ответе: {:?}",
+        texts(&result)
+    );
+    assert!(
+        result.iter().any(|s| s.text.contains("Сертификат")),
+        "сертификаты должны оставаться в ответе: {:?}",
+        texts(&result)
+    );
+
+    // Серый цвет из параметра/описания не должен обгонять товары и категории.
+    let keyboard = find(&result, "Клавиатура механическая Logitech");
+    assert!(
+        keyboard.priority <= PRIORITY_PARAM,
+        "серый цвет получил приоритет {}: {keyboard:?}",
+        keyboard.priority
+    );
+    assert!(
+        position(&result, "Сервер DEPO Storm 310")
+            < position(&result, "Клавиатура механическая Logitech")
+    );
+    for pair in result.windows(2) {
+        assert!(pair[0].priority >= pair[1].priority, "{:?}", texts(&result));
+    }
+}
+
+#[test]
+fn short_prefix_serv_prefers_servers_over_ai_service() {
+    let index = ProductPrefixIndex::build(&priority_fixtures());
+    let result = index.suggest("серв", 20);
+
+    assert!(
+        result[0].text.to_lowercase().contains("сервер"),
+        "серверная категория/товар должна быть первой: {:?}",
+        texts(&result)
+    );
+    let depo = find(&result, "Сервер DEPO Storm 310");
+    let ai = find(&result, "Сервис ИИ для аналитики");
+    assert!(depo.priority >= PRIORITY_CATEGORY, "{depo:?}");
+    assert!(
+        ai.priority <= PRIORITY_TITLE_START,
+        "AI-сервис не должен получить приоритет concepts: {ai:?}"
+    );
+    assert!(
+        position(&result, "Сервер DEPO Storm 310") < position(&result, "Сервис ИИ для аналитики"),
+        "сервер должен идти раньше AI-сервиса: {:?}",
+        texts(&result)
+    );
+}
+
+#[test]
+fn brand_depo_is_indexed_at_brand_priority() {
+    let index = ProductPrefixIndex::build(&priority_fixtures());
+    let result = index.suggest("depo", 20);
+    let brand = find(&result, "DEPO");
+    assert_eq!(brand.kind, SuggestionKind::Brand);
+    assert_eq!(brand.priority, PRIORITY_BRAND_MODEL);
+}
+
+#[test]
+fn model_attribute_uses_brand_priority_without_vendor() {
+    let index = ProductPrefixIndex::build(&[document(
+        9,
+        "Устройство",
+        "SKU9",
+        "",
+        "",
+        &[("model", "МодельТовара")],
+    )]);
+    let result = index.suggest("модельтовара", 20);
+    assert_eq!(result[0].priority, PRIORITY_BRAND_MODEL);
+}
+
+#[test]
+fn popularity_cannot_beat_field_priority() {
+    let mut docs: Vec<Document> = (0..30)
+        .map(|i| {
+            document_with_description(
+                200 + i,
+                "Клавиатура механическая",
+                &format!("KB-{i}"),
+                "Периферия / Клавиатуры",
+                "Logitech",
+                &[("цвет", "серый")],
+                "Серый корпус, тихие переключатели",
+            )
+        })
+        .collect();
+    docs.push(document_with_description(
+        99,
+        "Сервер DEPO",
+        "DEPO-1",
+        "Серверы / Стойкие",
+        "DEPO",
+        &[],
+        "",
+    ));
+    let result = ProductPrefixIndex::build(&docs).suggest("сер", 20);
+
+    assert!(
+        result[0].text.contains("Сервер"),
+        "популярный серый цвет не должен обгонять сервер: {:?}",
+        texts(&result)
+    );
+    assert!(result[0].priority >= PRIORITY_CATEGORY);
+    let gray = find(&result, "Клавиатура механическая");
+    assert!(
+        gray.popularity > result[0].popularity,
+        "серый должен быть популярнее: gray={} top={}",
+        gray.popularity,
+        result[0].popularity
+    );
+    assert!(gray.priority <= PRIORITY_PARAM, "{gray:?}");
 }

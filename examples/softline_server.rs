@@ -1244,6 +1244,8 @@ fn suggest_json(app: &App, query: &str) -> String {
         item.push_str(&json_field("kind", suggestion_kind(suggestion.kind)));
         item.push_str(",\"popularity\":");
         item.push_str(&suggestion.popularity.to_string());
+        item.push_str(",\"priority\":");
+        item.push_str(&suggestion.priority.to_string());
         item.push_str(",\"doc_ids\":[");
         for (index, doc_id) in suggestion.doc_ids.iter().enumerate() {
             if index > 0 {

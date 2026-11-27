@@ -6,6 +6,7 @@ use crate::compiler::ast::{
     RelationType,
 };
 use crate::compiler::compile as compile_query;
+use crate::compiler::constraints::{document_satisfies, extract_constraints};
 use crate::compiler::intent::{intent_accepts, resolve_intent, ProductIntent};
 use crate::document::{self, documents_fingerprint, Document};
 use crate::execution::daat::{
@@ -295,6 +296,7 @@ impl SearchEngine {
             return Vec::new();
         }
         let intent = resolve_intent(raw_query);
+        let constraints = extract_constraints(raw_query);
         let mut pool = self.search_intelligent_k(raw_query, context, k.saturating_mul(12).max(80));
         // Синонимы («сервак» → сервер) расширяют предметное намерение через
         // товарный prefix-индекс, а не заменой запроса случайной фразой.
@@ -378,6 +380,12 @@ impl SearchEngine {
                 )
             });
             if !primary_ok && !alternative_ok {
+                continue;
+            }
+            if !document_satisfies(&constraints, document) {
+                // Жёсткое ограничение не подтверждено: товар не попадает ни в
+                // основную выдачу, ни в запасную. Иначе при отсутствии
+                // подходящих документов нарушители стали бы результатом.
                 continue;
             }
             let price_ok = match intent.price_max {

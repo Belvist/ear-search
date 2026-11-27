@@ -1,6 +1,7 @@
 //! EAR Query Compiler: лексер, парсер, разрешение сущностей и проверка типов.
 
 pub mod ast;
+pub mod constraints;
 pub mod intent;
 pub mod lexer;
 pub mod parser;

@@ -1,0 +1,115 @@
+{"query":"серверы","expected_sku":["3470S2A_1","3470E2A_6","DEPO Storm 3470U1A","IFS 00908","SYS-621P-TRT."],"category":"server","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"сервак депо","expected_sku":["3470S2A_1","DEPO Storm 3470U1A","DEPO Storm 3470G2A"],"category":"server","kind":"slang","label_source":"expert-authored","history":false}
+{"query":"серверр","expected_sku":["3470S2A_1","DEPO Storm 3470U1A","IFS 00908","SYS-621P-TRT."],"category":"server","kind":"typo","label_source":"expert-authored","history":false}
+{"query":"serwer","expected_sku":["3470S2A_1","DEPO Storm 3470U1A","IFS 00908"],"category":"server","kind":"typo","label_source":"expert-authored","history":false}
+{"query":"rack сервер supermicro","expected_sku":["SYS-621P-TRT.","SYS-621P-TR."],"category":"server","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"сервер depo storm","expected_sku":["DEPO Storm 3470U1A","DEPO Storm 3470G2A","DEPO Storm 3470Z1A"],"category":"server","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"сервер inferit","expected_sku":["IFS 00908","IFS 00909","IFS 00911","IFS 00912"],"category":"server","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"supermicro 621p","expected_sku":["SYS-621P-TRT.","SYS-621P-TR."],"category":"server","kind":"prefix","label_source":"expert-authored","history":false}
+{"query":"supermicro SYS-621P-TRT","expected_sku":["SYS-621P-TRT."],"category":"server","kind":"sku","label_source":"expert-authored","history":false}
+{"query":"sys 621p tr","expected_sku":["SYS-621P-TRT.","SYS-621P-TR."],"category":"server","kind":"sku","label_source":"expert-authored","history":false}
+{"query":"сервер до 1100000","expected_sku":["DEPO Storm 3470Z1A","SYS-621P-TR.","IFS 00912","IFS 00888"],"category":"server","kind":"price","label_source":"expert-authored","history":false}
+{"query":"сервер без DEPO","expected_sku":["SYS-621P-TRT.","SYS-621P-TR.","IFS 00908","IFS 00909"],"category":"server","kind":"negation","label_source":"expert-authored","history":false}
+{"query":"серверная платформа asus","expected_sku":["90SF01Z1-M00180","90SF03T1-M000H0","90SF0451-M004A0"],"category":"server","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"шасси supermicro 2u","expected_sku":["CSE-825BTQC-R1K23LPB","CSE-826BE1C-R609JBOD","CSE-825TQC-R1K03LPB"],"category":"server","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"микросервер depo","expected_sku":["1040C2X OP/N3060/4GB3SL1/1DT240/CC/4GLAN/BKT/CAR1S"],"category":"server","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"стойка серверная 42u","expected_sku":["1901-64212-1P-2P-4М-V-R"],"category":"server","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"серверное железо","expected_sku":["3470S2A_1","IFS 00908","SYS-621P-TRT."],"category":"server","kind":"slang","label_source":"expert-authored","history":false}
+{"query":"комплектующие для сервера","expected_sku":["450-AKML","412-BBFP","121-BBBK","WH5D2"],"category":"server","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"вентилятор для сервера","expected_sku":["121-BBBK","121-BBBJ"],"category":"server","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"серверные опции dell","expected_sku":["450-AKML","412-AAVEt","450-AMJZ","WH5D2"],"category":"server","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"supermicro шасси 4u","expected_sku":["CSE-846BE1C-R1K23B","CSE-743AC-1K26B-SQ"],"category":"server","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"оперативная память","expected_sku":["KVR32N22D8/16","PVS432G320C6K","FL3200D4U22-32G","KF552C40BB-16","PSD516G480081"],"category":"memory","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"оперативка кингстон","expected_sku":["KVR32N22D8/16","KVR32S22S8/8","KVR16N11H/8WP"],"category":"memory","kind":"slang","label_source":"expert-authored","history":false}
+{"query":"gfvznm","expected_sku":["KVR32N22D8/16","PV316G160C0K","PVS432G320C6K"],"category":"memory","kind":"layout","label_source":"expert-authored","history":false}
+{"query":"память кингстон ddr4","expected_sku":["KVR32N22D8/16","KVR32S22S8/8"],"category":"memory","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"ddr5 16gb","expected_sku":["PSD516G480081","FL4800D5U40-16G","KF552C40BB-16"],"category":"memory","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"kingston fury 32gb","expected_sku":["KF564C32RSK2-32","KF556C40BB-16"],"category":"memory","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"KVR32N22D8/16","expected_sku":["KVR32N22D8/16"],"category":"memory","kind":"sku","label_source":"expert-authored","history":false}
+{"query":"память до 5000","expected_sku":["PV38G160C9K","PV38G160C0","KVR16N11S8/4WP","FL3200D4S22-4G","NTBSD4P26SP-04"],"category":"memory","kind":"price","label_source":"expert-authored","history":false}
+{"query":"оперативка для ноутбука ddr4","expected_sku":["FL3200D4S22-4G"],"category":"memory","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"память ddr3 8gb","expected_sku":["PV38G160C0","KVR16N11H/8WP","PV316G160C0K"],"category":"memory","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"патриот ддр4 32","expected_sku":["PVE2432G320C8K","PVS432G320C6K"],"category":"memory","kind":"typo","label_source":"expert-authored","history":false}
+{"query":"оперативная память без kingston","expected_sku":["PVS432G320C6K","FL3200D4U22-32G","PSD516G480081","AD4U320016G22-SGN"],"category":"memory","kind":"negation","label_source":"expert-authored","history":false}
+{"query":"оперативка для сервера","expected_sku":["KSM32RS4/32MFR","KSM56E46BS8KM-16HA","KSM32RS8/8MR","MEM-DR564MC-ER56"],"category":"memory","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"серверная память ddr5 64gb","expected_sku":["KSM64R52BD4-64MD","M321R8GA0EB2-CCPKC","HMCG94MEBRA121N","M321R8GA0BB0-CQKDS"],"category":"memory","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"ноутбук","expected_sku":["82X7004BPS","83A100BVRU","21KH00SMEV","90NB10N3-M02KZ0","NX.KDEER.00M"],"category":"laptop","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"ноутбук леново","expected_sku":["82X7004BPS","82RK013NRK","83A100BVRU","21KH00SMEV","21SG0033GQ"],"category":"laptop","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"ноутбук thinkbook","expected_sku":["21KH00SMEV","21SG0033GQ","21SH0037GQ","21KH001ERU_32G"],"category":"laptop","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"ноутбук asus","expected_sku":["90NX0801-M00EU0","90NB10N3-M02KZ0","90NR0NN1-M00310","90NR0NJ7-M001J0"],"category":"laptop","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"yjene,er","expected_sku":["82X7004BPS","90NB10N3-M02KZ0","NX.KDEER.00M"],"category":"laptop","kind":"layout","label_source":"expert-authored","history":false}
+{"query":"ноут","expected_sku":["82X7004BPS","83A100BVRU","21KH00SMEV","90NB10N3-M02KZ0"],"category":"laptop","kind":"prefix","label_source":"expert-authored","history":false}
+{"query":"ноутбук core i5","expected_sku":["83A100BVRU","21KH00SMEV","90NB10N3-M02KZ0"],"category":"laptop","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"ноутбук до 100000","expected_sku":["82X7004BPS","82RK013NRK","83A100BVRU","90NB10N3-M02KZ0","NX.KDEER.00M","NX.EGYER.00R"],"category":"laptop","kind":"price","label_source":"expert-authored","history":false}
+{"query":"ноутбук без asus","expected_sku":["82X7004BPS","83A100BVRU","21KH00SMEV","NX.KDEER.00M"],"category":"laptop","kind":"negation","label_source":"expert-authored","history":false}
+{"query":"8Z4M8AV","expected_sku":["8Z4M8AV"],"category":"laptop","kind":"sku","label_source":"expert-authored","history":false}
+{"query":"hp probook 440","expected_sku":["8Z4M8AV","A38BCET#BH5"],"category":"laptop","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"ноутбук асер аспайр","expected_sku":["NX.KDEER.00M","NX.JJJAA.004","NX.EGYER.00R"],"category":"laptop","kind":"typo","label_source":"expert-authored","history":false}
+{"query":"ноутбук ryzen 7","expected_sku":["90NR0NN1-M00310","3THK3KZ893SD","21M5S09E00","71005000824"],"category":"laptop","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"коммутатор","expected_sku":["DES-1008D/L2B","TL-SF1005D","TL-SF1016","TL-SG1008D"],"category":"network","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"коммутатор tp-link","expected_sku":["TL-SF1005D","TL-SF1008P","TL-SF1016","TL-SG1008D"],"category":"network","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"rjvvenfnjh","expected_sku":["DES-1008D/L2B","TL-SF1005D","TL-SG1016D"],"category":"network","kind":"layout","label_source":"expert-authored","history":false}
+{"query":"tp link гигабитный коммутатор","expected_sku":["TL-SG1005D","TL-SG1008D","TL-SG1016","TL-SG1016D"],"category":"network","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"TL-SF1005D","expected_sku":["TL-SF1005D"],"category":"network","kind":"sku","label_source":"expert-authored","history":false}
+{"query":"wifi роутер","expected_sku":["ARCHER C50","TL-WR841N","TL-WR840N","RT-AC1200","Archer C6"],"category":"network","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"микротик роутер","expected_sku":["RB952Ui-5ac2nD-TC","RB4011iGS+5HacQ2HnD-IN","RB750GR3","RB960PGS"],"category":"network","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"hjenth","expected_sku":["ARCHER C50","TL-WR841N","RB750GR3"],"category":"network","kind":"layout","label_source":"expert-authored","history":false}
+{"query":"роутер до 2000","expected_sku":["TL-WR841N","TL-WR840N","TL-WR845N","TL-WR820N"],"category":"network","kind":"price","label_source":"expert-authored","history":false}
+{"query":"точка доступа tp-link","expected_sku":["CPE510","CPE210","EAP110","EAP115","TL-WA850RE"],"category":"network","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"коммутатор без d-link","expected_sku":["TL-SF1005D","TL-SG1008D","TL-SF1016"],"category":"network","kind":"negation","label_source":"expert-authored","history":false}
+{"query":"сетевая карта 10g","expected_sku":["MCX516A-CDAT","LREC9812AF-2SFP+","BCM957508-N2100G"],"category":"network","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"межсетевой экран","expected_sku":["217-B1Y-000005-22-RU1","217-B1Y-000010-22-RU1","217-R1Y-000010-22-RU1"],"category":"network","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"точки доступа вайфай","expected_sku":["CPE510","EAP110","TL-WA850RE","Deco M4(2-Pack)"],"category":"network","kind":"slang","label_source":"expert-authored","history":false}
+{"query":"антивирус","expected_sku":["KL4867RAKFS","LHW-BK-12M-1-A3","KL4313RAKFE","PSCNL","LHW-KK-12M-1-A3"],"category":"antivirus","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"антивирус касперского","expected_sku":["KL4867RAKFS","KL4867RAMFS","KL4863RAKDQ","KL4313RAKFE"],"category":"antivirus","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"fynbdbhec","expected_sku":["KL4867RAKFS","LHW-BK-12M-1-A3","KL4313RAKFE"],"category":"antivirus","kind":"layout","label_source":"expert-authored","history":false}
+{"query":"антивирус для дома","expected_sku":["LHW-BK-12M-1-A3","LHW-KK-12M-1-A3","KL1962RDAFS"],"category":"antivirus","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"dr.web katana","expected_sku":["LHW-KK-12M-1-A3","LHW-KK-24M-1-A3","LHW-KK-12M-2-A3"],"category":"antivirus","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"Kaspersky Endpoint Security","expected_sku":["KL4867RAKFS","KL4867RAMFS","KL4867RAKDS","KL4863RAKDQ"],"category":"antivirus","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"антивирус до 2000","expected_sku":["KL1962RDAFS","LHW-BK-12M-1-A3","LHW-KK-12M-1-A3","LHW-KK-12M-2-A3"],"category":"antivirus","kind":"price","label_source":"expert-authored","history":false}
+{"query":"антивирус без dr.web","expected_sku":["KL4867RAKFS","KL4313RAKFE","KL1962RDAFS"],"category":"antivirus","kind":"negation","label_source":"expert-authored","history":false}
+{"query":"касперски ендпоинт","expected_sku":["KL4867RAKFS","KL4867RAMFS"],"category":"antivirus","kind":"typo","label_source":"expert-authored","history":false}
+{"query":"KL4867RAKFS","expected_sku":["KL4867RAKFS"],"category":"antivirus","kind":"sku","label_source":"expert-authored","history":false}
+{"query":"антивирус для малого бизнеса","expected_sku":["BBZ-*C-12M-5-A3","LBW-BK-12M-10-A3","KL4867RAKFS"],"category":"antivirus","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"касперски","expected_sku":["KL4867RAKFS","KL4313RAKFE","KL1962RDAFS"],"category":"antivirus","kind":"typo","label_source":"expert-authored","history":false}
+{"query":"антивирусная защита для сервера","expected_sku":["KL4313RAKFE","KL4867RAKFS","KL4867RAMFS"],"category":"antivirus","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"1с","expected_sku":["4601546111456","4601546111463","4601546111470","2900001991414"],"category":"1c","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"1с управление автотранспортом","expected_sku":["4601546111456","4601546111463","4601546111470","4601546111487"],"category":"1c","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"1с usb лицензия","expected_sku":["4601546093639","4601546093646","4601546093653"],"category":"1c","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"1с на 10 рабочих мест","expected_sku":["4601546111487","4601546093653"],"category":"1c","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"1с битрикс","expected_sku":[],"expected_title":["1С-Битрикс 1С-Битрикc: Управление сайтом (лицензия на 1 год), Бизнес","1С-Битрикс 1С-Битрикc: Управление сайтом (лицензия на 1 год), Стандарт"],"category":"1c","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"1s управление автотранспортом","expected_sku":["4601546111456","4601546111463"],"category":"1c","kind":"typo","label_source":"expert-authored","history":false}
+{"query":"1с транспорт","expected_sku":["4601546111456","4601546111463","2900001932059"],"category":"1c","kind":"prefix","label_source":"expert-authored","history":false}
+{"query":"лицензия 1с на 1 рабочее место","expected_sku":["4601546111463","4601546093639"],"category":"1c","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"windows 11 pro","expected_sku":["FQC-10572"],"category":"software","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"windows 11 home","expected_sku":["KW9-00664"],"category":"software","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"wins 11","expected_sku":["FQC-10572","KW9-00664"],"category":"software","kind":"typo","label_source":"expert-authored","history":false}
+{"query":"office 2024","expected_sku":["EP2-06797","EP2-06605","EP2-07001","EP2-07111"],"category":"software","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"microsoft 365 для бизнеса","expected_sku":["AAA-10635","AAA-10647","6GQ-00084","QQ2-00004"],"category":"software","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"office до 50000","expected_sku":["EP2-06797","EP2-06605","EP2-07167"],"category":"software","kind":"price","label_source":"expert-authored","history":false}
+{"query":"mc office 2024","expected_sku":["EP2-06797","EP2-06605"],"category":"software","kind":"typo","label_source":"expert-authored","history":false}
+{"query":"финридер","expected_sku":["CR15-1S1W01","CR15-3S1W01"],"category":"software","kind":"typo","label_source":"expert-authored","history":false}
+{"query":"finereader 15","expected_sku":["CR15-1S1W01","CR15-3S1W01","CR15-3S3W01"],"category":"software","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"по для резервного копирования","expected_sku":["PSCNL","PACNL","HBP","HBO"],"category":"software","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"кибер бекап","expected_sku":["PSCNL","PACNL","VACNL","PCACNV"],"category":"software","kind":"slang","label_source":"expert-authored","history":false}
+{"query":"handy backup","expected_sku":["HBP","HBO","HBSNP"],"category":"software","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"резервная копия сервера","expected_sku":["PSCNL","PACNL","VACNL","HBSNP"],"category":"software","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"роса виртуализация","expected_sku":["RL 00275-1S-25","RL 00275-1S-50","RT 00270-1E-1H","RT 00270-1S-1H-F"],"category":"software","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"аналог вмware","expected_sku":["RL 00275-1S-25","RT 00270-1E-1H","REDVIRT-PCK-CER-0126"],"category":"software","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"ред софт","expected_sku":["REDOS-DSP-SUP-STD-STD-1YE-0126","REDVIRT-SUP-VM-STD-STD-BDL-0126","REDVIRT-PCK-CER-0126"],"category":"software","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"по для sql server","expected_sku":["300576136","300576139"],"category":"software","kind":"ordinary","label_source":"expert-authored","history":false}
+{"query":"ssd 1tb","expected_sku":["MZ-77E1T0BW","WDS100T3B0A","ALEG-710-1TCS"],"category":"storage","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"кингстон a400","expected_sku":["SA400S37/240G","SA400S37/480G"],"category":"storage","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"nvme m.2","expected_sku":["ALEG-960-2TCS","ALEG-710-512GCS","NT01NV5000-500-E4X"],"category":"storage","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"ssd до 5000","expected_sku":["ASU650SS-240GT-R","ASU630SS-240GQ-R","PBE240GS25SSDR","DGSR2128GY23T","PBE120GS25SSDR","NT01N5M-256G-M3X"],"category":"storage","kind":"price","label_source":"expert-authored","history":false}
+{"query":"процессор xeon gold","expected_sku":["SRGZ9","SRGZA","SRKXQ","SRMGM"],"category":"cpu","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"epyc 9654","expected_sku":["100-000000789"],"category":"cpu","kind":"sku","label_source":"expert-authored","history":false}
+{"query":"core i5 13400","expected_sku":["CM8071505093004"],"category":"cpu","kind":"sku","label_source":"expert-authored","history":false}
+{"query":"cpu amd ryzen 5","expected_sku":["100-000000457","100-000001489","100-000000597"],"category":"cpu","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"intel xeon","expected_sku":["SRFBA","SRGZ9","SRKXQ","SRMGM"],"category":"cpu","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"amd ryzen","expected_sku":["100-000000263","100-000000457","100-000000800","100-000001015"],"category":"cpu","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"ибп apc 2200","expected_sku":["SRT2200RMXLI-NC","SMX2200RMHV2U","SRT2200RMXLI"],"category":"ups","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"ups 1500va","expected_sku":["SMX1500RMI2U"],"category":"ups","kind":"characteristic","label_source":"expert-authored","history":false}
+{"query":"ippon ибп","expected_sku":["403409","383323"],"category":"ups","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"монитор aoc 27","expected_sku":["Q27P3QW","Q27P3CV"],"category":"monitor","kind":"brand","label_source":"expert-authored","history":false}
+{"query":"монитор до 15000","expected_sku":["Q24V4EA","DHI-LM24-H200"],"category":"monitor","kind":"price","label_source":"expert-authored","history":false}

@@ -1,0 +1,23 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.27s
+     Running tests/query_intelligence.rs (target/debug/build/ear-search/9cce1f5329dcfc77/out/query_intelligence-9cce1f5329dcfc77)
+
+running 1 test
+test all_violating_candidates_never_become_results ... FAILED
+
+failures:
+
+---- all_violating_candidates_never_become_results stdout ----
+
+thread 'all_violating_candidates_never_become_results' (47807800) panicked at tests/query_intelligence.rs:623:5:
+price violations leaked into primary results
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    all_violating_candidates_never_become_results
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 21 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--test query_intelligence`
+EXIT=101

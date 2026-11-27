@@ -1,0 +1,25 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.89s
+     Running tests/constraints.rs (target/debug/build/ear-search/df5636bf97abb046/out/constraints-df5636bf97abb046)
+
+running 1 test
+test lower_price_bound_is_not_inverted ... FAILED
+
+failures:
+
+---- lower_price_bound_is_not_inverted stdout ----
+
+thread 'lower_price_bound_is_not_inverted' (47839019) panicked at tests/constraints.rs:486:5:
+assertion `left == right` failed: c=QueryConstraints { memory_type: None, memory_gb: None, price_max: None, price_min: None, exclusions: [], brand: None, model: None, sku: None }
+  left: None
+ right: Some(300000.0)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    lower_price_bound_is_not_inverted
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 49 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test constraints`
+EXIT=101

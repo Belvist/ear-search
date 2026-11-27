@@ -483,7 +483,7 @@ fn interpretation_cost_affects_its_weight() {
 }
 
 #[test]
-fn brand_is_a_soft_preference_not_a_hard_filter() {
+fn explicit_brand_is_a_hard_filter() {
     let path = scratch("brand-pref");
     let make = |id: u64, title: &str, vendor: &str| Document {
         id,
@@ -515,8 +515,8 @@ fn brand_is_a_soft_preference_not_a_hard_filter() {
     assert_eq!(hits.first().map(|hit| hit.doc_id), Some(2));
     assert_eq!(
         hits.len(),
-        2,
-        "brand preference must not silently drop other servers"
+        1,
+        "explicit brand must be enforced as a hard constraint"
     );
     std::fs::remove_file(&path).unwrap();
 }
@@ -558,4 +558,103 @@ fn fallback_candidates_obey_price_and_exclusion() {
     let no_dell = engine.search_diverse_ranked("сервер не Dell", Context::default(), 10, 10);
     assert!(no_dell.iter().all(|hit| hit.doc_id != 1));
     std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn explicit_memory_type_rejects_ddr4_servers() {
+    let path = scratch("ddr5-hard");
+    let make = |id: u64, memory: &str| Document {
+        id,
+        title: format!("Rack-сервер DEPO {memory}"),
+        sku: format!("SKU-{id}"),
+        description: String::new(),
+        category: "Rack-серверы".to_string(),
+        attributes: vec![
+            number("price", 1000.0, "RUB"),
+            (
+                "vendor".to_string(),
+                AttributeValue::Text("DEPO".to_string()),
+            ),
+            (
+                "product_type".to_string(),
+                AttributeValue::Text("Hardware".to_string()),
+            ),
+            (
+                "Тип памяти".to_string(),
+                AttributeValue::Text(memory.to_string()),
+            ),
+        ],
+    };
+    let engine =
+        SearchEngine::open_or_build(&path, vec![make(1, "DDR4"), make(2, "DDR5")]).unwrap();
+    let hits = engine.search_diverse_ranked("сервер DDR5", Context::default(), 4, 10);
+    assert_eq!(
+        hits.iter().map(|hit| hit.doc_id).collect::<Vec<_>>(),
+        vec![2]
+    );
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn all_violating_candidates_never_become_results() {
+    let make = |id: u64, title: &str, price: f64, vendor: &str, memory: &str| Document {
+        id,
+        title: title.to_string(),
+        sku: format!("SKU-{id}"),
+        description: String::new(),
+        category: "Rack-серверы".to_string(),
+        attributes: vec![
+            number("price", price, "RUB"),
+            text("vendor", vendor),
+            text("product_type", "Hardware"),
+            text("Тип памяти", memory),
+        ],
+    };
+    // Все серверы дороже 300к: жёсткая цена не должна «открывать» выдачу.
+    let expensive = scratch("all-price-violations");
+    let engine = SearchEngine::open_or_build(
+        &expensive,
+        vec![
+            make(1, "Rack-сервер DEPO DDR4", 1_700_000.0, "DEPO", "DDR4"),
+            make(2, "Rack-сервер HPE DDR4", 4_000_000.0, "HPE", "DDR4"),
+        ],
+    )
+    .unwrap();
+    assert!(
+        engine
+            .search_diverse_ranked("сервер до 300к", Context::default(), 4, 10)
+            .is_empty(),
+        "price violations leaked into primary results"
+    );
+    std::fs::remove_file(&expensive).unwrap();
+
+    // Только DDR4-серверы на запрос DDR5.
+    let ddr4 = scratch("all-memory-violations");
+    let engine = SearchEngine::open_or_build(
+        &ddr4,
+        vec![make(3, "Rack-сервер DDR4", 1000.0, "DEPO", "DDR4")],
+    )
+    .unwrap();
+    assert!(
+        engine
+            .search_diverse_ranked("сервер DDR5", Context::default(), 4, 10)
+            .is_empty(),
+        "DDR4 server leaked into DDR5 results"
+    );
+    std::fs::remove_file(&ddr4).unwrap();
+
+    // Только исключённый бренд.
+    let excluded = scratch("all-exclusion-violations");
+    let engine = SearchEngine::open_or_build(
+        &excluded,
+        vec![make(4, "Rack-сервер DEPO DDR5", 1000.0, "DEPO", "DDR5")],
+    )
+    .unwrap();
+    assert!(
+        engine
+            .search_diverse_ranked("сервер не depo", Context::default(), 4, 10)
+            .is_empty(),
+        "excluded brand leaked into results"
+    );
+    std::fs::remove_file(&excluded).unwrap();
 }
