@@ -1,0 +1,23 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.61s
+     Running tests/block4.rs (target/debug/build/ear-search/ab08dd6674dd7afa/out/block4-ab08dd6674dd7afa)
+
+running 1 test
+test and_with_absent_term_returns_nothing ... FAILED
+
+failures:
+
+---- and_with_absent_term_returns_nothing stdout ----
+
+thread 'and_with_absent_term_returns_nothing' (45000637) panicked at tests/block4.rs:85:5:
+AND must not fall back to union: [Hit { doc_id: 1, score: 0.053623985 }, Hit { doc_id: 2, score: 0.053623985 }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    and_with_absent_term_returns_nothing
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `--test block4`
+EXIT=101

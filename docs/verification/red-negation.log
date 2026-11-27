@@ -20,3 +20,4 @@ failures:
 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 11 filtered out; finished in 0.01s
 
 error: test failed, to rerun pass `--test query_intelligence`
+EXIT=101

@@ -13,4 +13,7 @@ pub mod index;
 pub mod knowledge;
 pub mod language;
 pub mod optimizer;
+pub mod ranking;
+pub mod recommend;
 pub mod storage;
+pub mod suggest;

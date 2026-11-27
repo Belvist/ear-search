@@ -1,0 +1,23 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.37s
+     Running tests/block4.rs (target/debug/build/ear-search/ab08dd6674dd7afa/out/block4-ab08dd6674dd7afa)
+
+running 1 test
+test excluded_brand_present_only_in_title_is_removed ... FAILED
+
+failures:
+
+---- excluded_brand_present_only_in_title_is_removed stdout ----
+
+thread 'excluded_brand_present_only_in_title_is_removed' (45001580) panicked at tests/block4.rs:101:5:
+hits: [Hit { doc_id: 1, score: 0.23283744 }, Hit { doc_id: 2, score: 0.059974197 }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    excluded_brand_present_only_in_title_is_removed
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--test block4`
+EXIT=101

@@ -1,0 +1,25 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.87s
+     Running tests/block4.rs (target/debug/build/ear-search/ab08dd6674dd7afa/out/block4-ab08dd6674dd7afa)
+
+running 1 test
+test nested_and_or_executes_recursively_not_as_flat_terms ... FAILED
+
+failures:
+
+---- nested_and_or_executes_recursively_not_as_flat_terms stdout ----
+
+thread 'nested_and_or_executes_recursively_not_as_flat_terms' (44954725) panicked at tests/block4.rs:62:5:
+assertion `left == right` failed
+  left: {3, 2}
+ right: {0, 2, 3, 1}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    nested_and_or_executes_recursively_not_as_flat_terms
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--test block4`
+EXIT=101

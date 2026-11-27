@@ -11,9 +11,11 @@ use crate::execution::topk::{select_top_k, HeapItem};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
+pub mod attribute;
 pub mod bm25f;
 pub mod numeric;
 pub mod reference;
+pub mod relation_doc;
 
 use bm25f::{contribution, idf, normalized_tf, Bm25fParams, FIELD_COUNT};
 
