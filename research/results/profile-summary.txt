@@ -7,7 +7,7 @@ Raw sample: research/results/profile-sample.txt (131021 bytes, 846 lines)
 Raw run log of the sampled run: research/results/profile-run-sampled.log
 Example: examples/profile_block4.rs (std-only, fixed seed 12757658680621928743)
 
-EXACT COMMANDS (all run from /Users/earflow/Downloads/ear-search)
+EXACT COMMANDS (all run from <repo>)
   cargo build --release --example profile_block4
   cargo run --release --example profile_block4 > research/results/profile-run.log 2>&1   # background
   # waited for PROFILE_READY in the log (pid=25045)
