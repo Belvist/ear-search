@@ -3,33 +3,118 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>EAR Search — Softline каталог</title>
+  <meta name="color-scheme" content="light">
+  <title>EAR Search — поиск по каталогу Softline</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="wrap topbar-inner">
-      <div class="brand">
-        <span class="brand-mark">EAR</span>
-        <span class="brand-text">Search <small>Softline каталог</small></span>
-      </div>
-      <form id="search-form" class="search-form" role="search">
-        <input id="q" type="search" name="q" autocomplete="off"
-               placeholder="Например: сервер DDR5 64ГБ" aria-label="Поиск по каталогу">
-        <button type="submit">Найти</button>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/" aria-label="EAR Search — на главную">
+        <span class="brand-mark" aria-hidden="true">E</span>
+        <span class="brand-name">
+          <strong>EAR Search</strong>
+          <small>каталог Softline</small>
+        </span>
+      </a>
+
+      <form id="search-form" class="search" role="search" autocomplete="off">
+        <div class="search-field">
+          <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="10.8" cy="10.8" r="6.6"></circle>
+            <path d="M15.6 15.6 21 21"></path>
+          </svg>
+          <input id="q" type="search" name="q"
+                 placeholder="Поиск по каталогу: сервер, DDR5, SYS-621P-TRT…"
+                 autocomplete="off" spellcheck="false"
+                 role="combobox" aria-autocomplete="list"
+                 aria-expanded="false" aria-controls="suggestions"
+                 aria-label="Поиск по каталогу">
+          <button id="clear-q" class="clear-q" type="button" aria-label="Очистить поиск" hidden>×</button>
+          <div id="suggestions" class="suggestions" role="listbox" aria-label="Подсказки" hidden></div>
+        </div>
+        <button class="search-submit" type="submit">Найти</button>
       </form>
     </div>
   </header>
 
   <main class="wrap">
-    <div id="meta" class="meta" aria-live="polite"></div>
-    <section id="results" class="grid" aria-label="Результаты поиска"></section>
-    <div id="empty" class="empty" hidden>
-      <div class="empty-icon">⌕</div>
-      <h2>Ничего не найдено</h2>
-      <p>Попробуйте другой запрос или проверьте написание.</p>
+    <section class="intro" id="intro">
+      <p class="eyebrow">Каталог техники и ПО</p>
+      <h1>Найдите нужное решение быстрее</h1>
+      <p class="intro-text">Начните вводить запрос — результаты и подсказки появятся сразу, без нажатия Enter. Все товары берутся из реального каталога.</p>
+    </section>
+
+    <div class="toolbar">
+      <div id="meta" class="results-meta" aria-live="polite">Введите запрос, чтобы увидеть товары.</div>
+      <div class="toolbar-actions">
+        <label class="sort-control" for="sort">
+          <span>Сортировка</span>
+          <select id="sort">
+            <option value="relevance">По релевантности</option>
+            <option value="price_asc">Сначала дешевле</option>
+            <option value="price_desc">Сначала дороже</option>
+            <option value="title">По названию</option>
+          </select>
+        </label>
+        <button id="filters-toggle" class="filters-toggle" type="button" aria-expanded="false" aria-controls="filters">Фильтры</button>
+      </div>
+    </div>
+
+    <div id="explanation" class="explanation" hidden></div>
+
+    <div class="layout">
+      <aside id="filters" class="filters" aria-label="Фильтры каталога">
+        <div class="filters-head">
+          <h2>Фильтры</h2>
+          <button id="reset-filters" class="link-button" type="button">Сбросить</button>
+        </div>
+        <div class="filter-group">
+          <label for="brand">Производитель</label>
+          <select id="brand"><option value="">Все производители</option></select>
+        </div>
+        <div class="filter-group">
+          <label for="type">Тип товара</label>
+          <select id="type"><option value="">Все типы</option></select>
+        </div>
+        <div class="filter-group">
+          <label>Цена</label>
+          <div class="price-range">
+            <input id="min-price" type="number" min="0" step="any" inputmode="decimal" placeholder="От">
+            <span aria-hidden="true">—</span>
+            <input id="max-price" type="number" min="0" step="any" inputmode="decimal" placeholder="До">
+          </div>
+        </div>
+        <label class="checkbox-row" for="available">
+          <input id="available" type="checkbox">
+          <span>Только в наличии</span>
+        </label>
+        <p class="filters-note">Фильтры применяются к выдаче на сервере.</p>
+      </aside>
+
+      <div class="content">
+        <div id="error" class="notice error" role="alert" hidden></div>
+        <div id="loading" class="loading" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Ищем товары…</span>
+        </div>
+        <section id="results" class="grid" aria-label="Результаты поиска"></section>
+        <div id="empty" class="empty" hidden>
+          <div class="empty-icon" aria-hidden="true">⌕</div>
+          <h2>Ничего не найдено</h2>
+          <p>Попробуйте изменить запрос или снять фильтры.</p>
+        </div>
+      </div>
     </div>
   </main>
+
+  <div id="product-modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close-modal="1"></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <button id="close-modal" class="modal-close" type="button" aria-label="Закрыть">×</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
 
   <script src="/app.js"></script>
 </body>

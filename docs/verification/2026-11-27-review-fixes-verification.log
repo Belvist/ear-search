@@ -787,120 +787,202 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out;
 error: test failed, to rerun pass `--test query_intelligence`
 EXIT=101
 
+=== red-intent-retrieval.log ===
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.42s
+     Running tests/query_intelligence.rs (target/debug/build/ear-search/9cce1f5329dcfc77/out/query_intelligence-9cce1f5329dcfc77)
+
+running 1 test
+test server_with_memory_modifier_remains_a_server ... FAILED
+
+failures:
+
+---- server_with_memory_modifier_remains_a_server stdout ----
+
+thread 'server_with_memory_modifier_remains_a_server' (47392991) panicked at tests/query_intelligence.rs:463:5:
+assertion `left == right` failed: hits: [Hit { doc_id: 1, score: 0.24321693 }, Hit { doc_id: 2, score: 0.18919154 }]
+  left: 2
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    server_with_memory_modifier_remains_a_server
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 17 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--test query_intelligence`
+EXIT=101
+
+=== red-partial-analytics.log ===
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.83s
+     Running tests/recommend_analytics.rs (target/debug/build/ear-search/dde409fdc8f3c3a7/out/recommend_analytics-dde409fdc8f3c3a7)
+
+running 1 test
+test keystroke_events_with_nonempty_query_are_partial_inputs ... FAILED
+
+failures:
+
+---- keystroke_events_with_nonempty_query_are_partial_inputs stdout ----
+
+thread 'keystroke_events_with_nonempty_query_are_partial_inputs' (47439033) panicked at tests/recommend_analytics.rs:686:5:
+assertion `left == right` failed
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    keystroke_events_with_nonempty_query_are_partial_inputs
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 14 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test recommend_analytics`
+EXIT=101
+
+=== red-negated-objects.log ===
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.12s
+     Running tests/intent.rs (target/debug/build/ear-search/0145c2313430a778/out/intent-0145c2313430a778)
+
+running 1 test
+test arbitrary_negated_objects_are_filters_not_intents ... FAILED
+
+failures:
+
+---- arbitrary_negated_objects_are_filters_not_intents stdout ----
+
+thread 'arbitrary_negated_objects_are_filters_not_intents' (47587302) panicked at tests/intent.rs:613:9:
+assertion `left == right` failed: query=сервер без лицензии
+  left: License
+ right: PhysicalServer
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    arbitrary_negated_objects_are_filters_not_intents
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test intent`
+EXIT=101
+
 === green.log ===
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.81s
      Running unittests src/lib.rs (target/debug/build/ear-search/11b1e635e660a9ab/out/ear_search-11b1e635e660a9ab)
 
 running 97 tests
 test analytics::metrics::tests::nearest_rank_uses_ceil ... ok
-test compiler::lexer::tests::hyphen_does_not_destroy_designators ... ok
-test compiler::parser::tests::negation_and_relation_with_multiple_clauses ... ok
-test compiler::lexer::tests::standalone_unit_is_separate_token ... ok
-test compiler::parser::tests::from_and_separate_unit_are_merged ... ok
 test compiler::lexer::tests::operators_are_recognized_without_case_loss ... ok
-test compiler::parser::tests::filter_only_plan_has_no_positive_atoms ... ok
-test compiler::lexer::tests::numbers_with_units_and_decimals ... ok
 test compiler::parser::tests::analog_becomes_alternative_relation ... ok
-test compiler::lexer::tests::sku_spelling_is_preserved ... ok
-test compiler::parser::tests::or_group_keeps_sku_and_shares_unit ... ok
+test compiler::lexer::tests::numbers_with_units_and_decimals ... ok
+test compiler::lexer::tests::hyphen_does_not_destroy_designators ... ok
+test compiler::parser::tests::from_and_separate_unit_are_merged ... ok
+test compiler::parser::tests::filter_only_plan_has_no_positive_atoms ... ok
 test analytics::events::tests::every_json_control_character_is_escaped ... ok
+test compiler::lexer::tests::sku_spelling_is_preserved ... ok
+test compiler::lexer::tests::standalone_unit_is_separate_token ... ok
+test compiler::parser::tests::negation_and_relation_with_multiple_clauses ... ok
+test compiler::parser::tests::or_group_keeps_sku_and_shares_unit ... ok
 test compiler::parser::tests::price_range_is_parsed ... ok
 test compiler::parser::tests::word_or_does_not_swallow_following_numbers ... ok
-test compiler::typecheck::tests::hard_filter_without_constraint_is_dropped ... ok
-test compiler::resolver::tests::beam_keeps_alternatives_of_late_atoms ... ok
-test compiler::typecheck::tests::reversed_range_is_normalized ... ok
-test compiler::typecheck::tests::relation_without_source_is_dropped ... ok
-test compression::tests::delta_rejects_repeated_value ... ok
-test compiler::typecheck::tests::sort_order_is_cost_then_confidence_then_debug ... ok
-test compiler::resolver::tests::filter_only_keeps_price_constraint ... ok
 test compiler::resolver::tests::ambiguity_produces_several_interpretations ... ok
-test compiler::resolver::tests::sku_survives_in_every_interpretation ... ok
-test compression::tests::delta_rejects_zero_delta ... ok
-test compiler::resolver::tests::lattice_is_deterministic ... ok
-test compression::tests::delta_strictly_increasing_round_trip ... ok
-test compiler::resolver::tests::negation_without_knowledge_is_a_term_negation ... ok
+test compiler::resolver::tests::filter_only_keeps_price_constraint ... ok
 test compiler::resolver::tests::filter_only_queries_have_only_filter_nodes ... ok
-test document::tests::tokenize_decimal_and_empty ... ok
-test document::tests::tokenize_mixed_scripts_and_numbers ... ok
-test execution::eval::tests::exclude_does_not_materialize_all_docs ... ok
-test execution::reference::tests::phrase_requires_order ... ok
-test knowledge::entity::tests::stable_id_depends_on_type_and_name_not_on_order ... ok
+test compiler::resolver::tests::beam_keeps_alternatives_of_late_atoms ... ok
+test compiler::resolver::tests::lattice_is_deterministic ... ok
+test compiler::typecheck::tests::relation_without_source_is_dropped ... ok
+test compiler::typecheck::tests::sort_order_is_cost_then_confidence_then_debug ... ok
+test compression::tests::delta_rejects_repeated_value ... ok
+test compression::tests::delta_rejects_zero_delta ... ok
+test compression::tests::delta_strictly_increasing_round_trip ... ok
 test compression::tests::rejects_broken_varints ... ok
-test knowledge::extraction::tests::extracts_categories_brands_models_and_numeric_attributes ... ok
 test compression::tests::varint_boundaries ... ok
 test document::tests::fingerprint_tracks_content_not_only_ids ... ok
+test document::tests::tokenize_decimal_and_empty ... ok
 test execution::daat::tests::cursor_seek_is_monotonic ... ok
+test execution::eval::tests::exclude_does_not_materialize_all_docs ... ok
+test compiler::typecheck::tests::hard_filter_without_constraint_is_dropped ... ok
+test execution::reference::tests::phrase_requires_order ... ok
+test compiler::typecheck::tests::reversed_range_is_normalized ... ok
+test document::tests::tokenize_mixed_scripts_and_numbers ... ok
+test compiler::resolver::tests::negation_without_knowledge_is_a_term_negation ... ok
+test compiler::resolver::tests::sku_survives_in_every_interpretation ... ok
 test execution::wand::tests::empty_terms_return_no_hits ... ok
 test knowledge::entity::tests::aliases_are_sorted_unique_and_case_insensitive ... ok
+test knowledge::entity::tests::stable_id_depends_on_type_and_name_not_on_order ... ok
+test knowledge::extraction::tests::extracts_categories_brands_models_and_numeric_attributes ... ok
+test knowledge::relation::tests::outgoing_relations_are_sorted_and_typed ... ok
 test knowledge::extraction::tests::alias_lookup_is_case_insensitive_and_stable ... ok
 test knowledge::extraction::tests::no_relations_from_word_co_occurrence ... ok
-test knowledge::relation::tests::outgoing_relations_are_sorted_and_typed ... ok
 test knowledge::relation::tests::keeps_max_confidence_and_smallest_provenance ... ok
 test language::correction::tests::first_letter_typo_does_not_require_matching_first_letter ... ok
-test language::correction::tests::order_is_deterministic ... ok
+test language::correction::tests::technical_skus_are_not_corrected ... ok
 test language::correction::tests::catalogue_dictionary_feeds_index_without_first_letter_filter ... ok
+test language::correction::tests::order_is_deterministic ... ok
 test knowledge::extraction::tests::relations_come_only_from_explicit_attributes_and_keep_provenance ... ok
 test language::correction::tests::transform_costs_match_table ... ok
-test knowledge::extraction::tests::output_is_invariant_to_document_order ... ok
-test language::correction::tests::technical_skus_are_not_corrected ... ok
 test language::correction::tests::transposition_is_found ... ok
+test language::lattice::tests::beam_is_never_empty_for_non_empty_input ... ok
+test language::lattice::tests::beam_is_deterministic ... ok
+test language::lattice::tests::ambiguous_query_yields_two_distinct_sequences ... ok
+test knowledge::extraction::tests::output_is_invariant_to_document_order ... ok
 test language::lattice::tests::cost_affects_order_and_all_original_survives ... ok
 test language::lattice::tests::preserves_original_and_creates_alternatives ... ok
-test language::lattice::tests::beam_is_never_empty_for_non_empty_input ... ok
-test language::lattice::tests::ambiguous_query_yields_two_distinct_sequences ... ok
 test language::tests::damerau_transposition_cost_is_one ... ok
-test language::lattice::tests::beam_is_deterministic ... ok
-test language::lattice::tests::technical_tokens_do_not_get_typo_candidates ... ok
-test language::correction::tests::cap_does_not_starve_exact_length ... ok
 test language::tests::layout_mapping ... ok
 test ranking::explain::tests::confidence_scales_score ... ok
 test ranking::explain::tests::eligibility_scales_score ... ok
 test ranking::explain::tests::explanation_sums_to_raw_score ... ok
 test ranking::explain::tests::explanation_uses_contract_names_and_is_sorted_deterministically ... ok
+test ranking::learning::tests::learning_can_flip_baseline_weight_sign ... ok
+test language::correction::tests::cap_does_not_starve_exact_length ... ok
+test language::lattice::tests::technical_tokens_do_not_get_typo_candidates ... ok
 test ranking::explain::tests::hard_ineligibility_forces_zero ... ok
 test ranking::explain::tests::ineligibility_survives_raw_score_overflow ... ok
 test ranking::explain::tests::tie_break_is_contract_order ... ok
-test ranking::learning::tests::learning_can_flip_baseline_weight_sign ... ok
-test ranking::learning::tests::loss_decreases_over_epochs ... ok
 test ranking::learning::tests::train_ignores_invalid_hyperparameters ... ok
-test compiler::parser::tests::owner_examples_produce_expected_structures ... ok
-test ranking::learning::tests::zero_features_do_not_produce_nan ... ok
 test ranking::learning::tests::trained_ranker_scores_positive_above_negative ... ok
-test recommend::engine::tests::incompatible_and_undocumented_relations_are_excluded ... ok
+test ranking::learning::tests::loss_decreases_over_epochs ... ok
+test ranking::learning::tests::zero_features_do_not_produce_nan ... ok
 test recommend::engine::tests::cheaper_relation_becomes_cheaper_variant ... ok
-test recommend::engine::tests::duplicate_relations_keep_strongest_evidence ... ok
-test recommend::engine::tests::explicit_relation_produces_alternative ... ok
 test recommend::engine::tests::no_recommendation_from_mere_co_occurrence ... ok
 test recommend::engine::tests::component_relation_and_numeric_upsell ... ok
+test recommend::engine::tests::duplicate_relations_keep_strongest_evidence ... ok
+test recommend::engine::tests::explicit_relation_produces_alternative ... ok
+test recommend::engine::tests::incompatible_and_undocumented_relations_are_excluded ... ok
 test recommend::engine::tests::order_is_deterministic_and_limit_respected ... ok
+test compiler::parser::tests::owner_examples_produce_expected_structures ... ok
 test storage::tests::missing_snapshot_is_not_an_error ... ok
+test compiler::parser::tests::owner_examples_are_non_empty_and_deterministic ... ok
 test suggest::trie::tests::case_insensitive_and_yo_folding ... ok
 test suggest::trie::tests::deterministic_order_regardless_of_insertion_order ... ok
 test suggest::trie::tests::empty_prefix_is_bounded ... ok
-test suggest::trie::tests::missing_prefix_returns_empty ... ok
-test suggest::trie::tests::limit_is_respected ... ok
 test suggest::trie::tests::exact_prefix_suggestions ... ok
+test suggest::trie::tests::limit_is_respected ... ok
+test suggest::trie::tests::missing_prefix_returns_empty ... ok
 test suggest::trie::tests::multiword_phrase ... ok
 test suggest::trie::tests::normalized_collisions_are_not_dropped ... ok
-test suggest::trie::tests::text_asc_breaks_ties ... ok
-test compiler::parser::tests::owner_examples_are_non_empty_and_deterministic ... ok
 test storage::tests::snapshot_round_trip ... ok
-test storage::tests::snapshot_overwrite_leaves_no_temporary_files ... ok
-test storage::tests::reader_sees_only_complete_snapshots_between_updates ... ok
+test suggest::trie::tests::text_asc_breaks_ties ... ok
 test ranking::learning::tests::linear_baseline_is_cheaper_than_pairwise ... ok
+test storage::tests::reader_sees_only_complete_snapshots_between_updates ... ok
+test storage::tests::snapshot_overwrite_leaves_no_temporary_files ... ok
 test storage::tests::concurrent_writers_do_not_collide ... ok
 
-test result: ok. 97 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
+test result: ok. 97 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
 
      Running tests/analytics.rs (target/debug/build/ear-search/ce54cf5b95bf2f72/out/analytics-ce54cf5b95bf2f72)
 
 running 7 tests
-test jsonl_escapes_quotes_backslashes_newlines_and_controls ... ok
 test engagement_metrics_are_ratios_over_all_searches ... ok
 test p95_is_nearest_rank_and_average_is_honest ... ok
 test unmet_demand_ranks_zero_result_queries ... ok
-test jsonl_writes_one_object_per_event_in_insertion_order ... ok
 test empty_store_has_zero_metrics ... ok
+test jsonl_writes_one_object_per_event_in_insertion_order ... ok
+test jsonl_escapes_quotes_backslashes_newlines_and_controls ... ok
 test jsonl_export_truncates_and_keeps_large_ids ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
@@ -910,21 +992,21 @@ test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 15 tests
 test ineligibility_forces_zero_final_score ... ok
 test not_compiles_to_lazy_exclude ... ok
-test independent_reference_matches_physical_plan ... ok
-test multiple_negations_only_keep_all_remaining_docs ... ok
-test nested_and_or_executes_recursively_not_as_flat_terms ... ok
-test double_exclude_is_not_inverted ... ok
-test relation_lookup_does_not_match_short_brand_substrings ... ok
-test excluded_brand_present_only_in_title_is_removed ... ok
 test and_with_absent_term_returns_nothing ... ok
-test negation_only_with_impossible_filter_returns_nothing ... ok
 test evidence_ranking_is_explainable_and_integrated ... ok
+test negation_only_with_impossible_filter_returns_nothing ... ok
+test relation_lookup_does_not_match_short_brand_substrings ... ok
+test multiple_negations_only_keep_all_remaining_docs ... ok
 test difference_of_complements_uses_full_truth_table ... ok
+test excluded_brand_present_only_in_title_is_removed ... ok
+test nested_and_or_executes_recursively_not_as_flat_terms ... ok
 test or_inside_and_with_filter_keeps_all_branches ... ok
+test double_exclude_is_not_inverted ... ok
+test independent_reference_matches_physical_plan ... ok
 test or_with_not_uses_lazy_complement ... ok
 test or_of_two_complements_intersects_exclusions ... ok
 
-test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 
      Running tests/bounded.rs (target/debug/build/ear-search/007150a0d56a0fed/out/bounded-007150a0d56a0fed)
 
@@ -933,14 +1015,14 @@ test bounded_daat_respects_interpretation_weight ... ok
 test range_metadata_is_sparse_and_bounded ... ok
 test bounded_daat_matches_exact_on_ten_thousand_scenarios ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.26s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.80s
 
      Running tests/daat.rs (target/debug/build/ear-search/3ab408955df6c101/out/daat-3ab408955df6c101)
 
 running 5 tests
 test and_with_missing_term_is_empty ... ok
-test daat_reports_counters ... ok
 test intersect_term_lists_matches_independent_intersection ... ok
+test daat_reports_counters ... ok
 test candidate_driven_path_respects_and_mode ... ok
 test daat_matches_btreemap_reference_for_and_or_filters ... ok
 
@@ -957,53 +1039,142 @@ test index_round_trip_preserves_search_results ... ok
 test build_honours_format_limits ... ok
 test varint_round_trip_at_boundaries ... ok
 test zero_fingerprint_round_trips_as_present ... ok
-test earflow_searchcore_vectors ... ok
 test original_spelling_of_units_is_searchable ... ok
+test earflow_searchcore_vectors ... ok
 test normalized_queries_find_documents ... ok
-test index_matches_brute_force_on_random_documents ... ok
-test stale_snapshot_is_rebuilt_from_documents ... ok
 test stale_snapshot_with_identical_ids_is_rebuilt ... ok
+test stale_snapshot_is_rebuilt_from_documents ... ok
+test index_matches_brute_force_on_random_documents ... ok
 
 test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/intent.rs (target/debug/build/ear-search/0145c2313430a778/out/intent-0145c2313430a778)
+
+running 41 tests
+test default_resolution_never_marks_a_document_as_matching ... ok
+test bare_rack_is_server_rack ... ok
+test bare_ddr5_is_component ... ok
+test exact_sku_uses_token_equality ... ok
+test brand_in_title_gives_exact_entity_and_entity_is_not_sku_substring ... ok
+test explicit_exclusion_is_recorded ... ok
+test attribute_match_uses_ddr5_modifier ... ok
+test features_are_deterministic_and_correction_cost_is_small ... ok
+test availability_comes_from_attribute ... ok
+test gb_modifier_is_canonicalized ... ok
+test keyboard_layout_cthdth_is_physical_server ... ok
+test arbitrary_negated_objects_are_filters_not_intents ... ok
+test nas_is_not_claimed_as_physical_server ... ok
+test license_query_keeps_brand_and_model ... ok
+test network_intent_rejects_nas_document ... ok
+test physical_server_accepts_real_server_document ... ok
+test memory_for_server_is_memory_with_server_alternative ... ok
+test os_for_server_is_server_software ... ok
+test lowercase_and_mixed_case_are_equivalent ... ok
+test price_modifier_is_parsed_from_abbreviated_thousands ... ok
+test rack_server_keeps_physical_server_primary_and_rack_alternative ... ok
+test missing_price_is_not_a_gate_without_price_constraint ... ok
+test price_and_exclusion_are_hard_gates_in_features ... ok
+test relation_evidence_requires_explicit_attribute ... ok
+test router_is_network ... ok
+test server_configuration_words_in_title_do_not_override_hardware_type ... ok
+test physical_server_rejects_software_rack_network_workstation_nas_and_memory ... ok
+test server_ddr5_is_physical_server_with_modifier ... ok
+test service_query_is_service ... ok
+test server_software_stays_server_software ... ok
+test sku_is_extracted_as_model ... ok
+test product_specific_intents_accept_their_own_documents ... ok
+test unknown_intent_accepts_nothing ... ok
+test slang_servak_is_physical_server ... ok
+test typo_servre_is_physical_server ... ok
+test windows_in_server_query_is_not_software_intent ... ok
+test workstation_is_not_physical_server ... ok
+test without_subscription_is_an_exclusion_not_a_license_intent ... ok
+test server_software_phrases_survive_normalization ... ok
+test type_match_rejects_software_for_physical_server ... ok
+test resolution_is_deterministic ... ok
+
+test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
      Running tests/language_goldens.rs (target/debug/build/ear-search/ff712c6f97bf0f37/out/language_goldens-ff712c6f97bf0f37)
 
 running 10 tests
-test earflow_keyboard_layout_vectors ... ok
 test keyboard_layout_cthdth_becomes_server ... ok
+test transposition_servre_becomes_server ... ok
+test earflow_keyboard_layout_vectors ... ok
+test units_and_price_multiplier ... ok
 test negation_phrase_is_preserved_for_the_compiler ... ok
+test slang_terms_get_canonical_interpretations ... ok
 test decimal_values_are_not_mistaken_for_typos ... ok
 test earflow_query_length_is_capped_but_original_kept ... ok
-test units_and_price_multiplier ... ok
-test transposition_servre_becomes_server ... ok
 test earflow_transliteration_vectors ... ok
-test slang_terms_get_canonical_interpretations ... ok
 test earflow_normalize_query_vectors ... ok
 
 test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
+     Running tests/product_prefix.rs (target/debug/build/ear-search/103c46fa56bf5c1b/out/product_prefix-103c46fa56bf5c1b)
+
+running 12 tests
+test incomplete_last_word_finds_lenovo_laptops ... ok
+test incomplete_last_word_matches_memory ... ok
+test brand_prefix_finds_kaspersky ... ok
+test incomplete_last_word_matches_dell_servers ... ok
+test limit_and_missing_prefix ... ok
+test safe_synonyms_from_language_normalize ... ok
+test short_prefix_does_not_apply_aggressive_correction ... ok
+test sku_prefix_finds_exact_model ... ok
+test ranking_order_and_all_kinds ... ok
+test typo_layout_and_transliteration_in_earlier_tokens ... ok
+test vendor_sku_params_and_category_path_are_indexed ... ok
+test ranking_is_deterministic_and_doc_ids_are_capped ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
      Running tests/query_intelligence.rs (target/debug/build/ear-search/9cce1f5329dcfc77/out/query_intelligence-9cce1f5329dcfc77)
 
-running 17 tests
-test diverse_search_limits_group_repetition ... ok
-test capitalized_exclusion_term_is_folded ... ok
-test interpretation_cost_affects_its_weight ... ok
-test explicit_price_constraint_is_never_violated ... ok
-test ast_is_deterministic_and_supports_ambiguity ... ok
+running 20 tests
 test capitalized_entity_names_are_searchable ... ok
 test entity_short_designator_is_findable ... ok
-test filter_only_query_is_supported ... ok
+test brand_is_a_soft_preference_not_a_hard_filter ... ok
 test diversity_groups_offers_without_group_id_by_title_and_vendor ... ok
-test attribute_key_variants_and_currency_units_are_understood ... ok
+test interpretation_cost_affects_its_weight ... ok
+test diverse_search_limits_group_repetition ... ok
+test capitalized_exclusion_term_is_folded ... ok
+test explicit_price_constraint_is_never_violated ... ok
 test explicit_negation_is_enforced ... ok
+test ast_is_deterministic_and_supports_ambiguity ... ok
+test attribute_key_variants_and_currency_units_are_understood ... ok
+test filter_only_query_is_supported ... ok
+test fallback_candidates_obey_price_and_exclusion ... ok
 test or_branches_are_not_intersected ... ok
 test relation_edges_find_documents_without_text_mentions ... ok
-test relation_queries_use_explicit_catalog_attributes ... ok
 test or_with_text_and_filter_keeps_filter_only_documents ... ok
+test server_with_memory_modifier_remains_a_server ... ok
+test relation_queries_use_explicit_catalog_attributes ... ok
 test technical_skus_are_not_destroyed ... ok
 test typo_in_first_letter_is_corrected ... ok
 
-test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/recommend_analytics.rs (target/debug/build/ear-search/dde409fdc8f3c3a7/out/recommend_analytics-dde409fdc8f3c3a7)
+
+running 15 tests
+test dashboard_type_is_inspectable ... ok
+test empty_dashboard_has_no_fabricated_numbers ... ok
+test keystroke_events_with_nonempty_query_are_partial_inputs ... ok
+test dashboard_math_counts_each_event_once ... ok
+test no_purchase_events_never_produce_conversion ... ok
+test no_relation_from_mere_co_occurrence ... ok
+test json_is_valid_and_escapes_strings ... ok
+test cross_sell_requires_explicit_compatible_attribute ... ok
+test explicit_date_in_document_overrides_feed_date ... ok
+test partial_inputs_do_not_inflate_business_searches ... ok
+test oldprice_is_evidence_only_and_never_a_fabricated_discount ... ok
+test relation_without_provenance_is_not_recommended ... ok
+test recommendation_limit_and_order_are_deterministic ... ok
+test verified_relation_names_attribute_and_feed_date ... ok
+test upsell_needs_same_category_better_numeric_and_non_lower_price ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running tests/search_core.rs (target/debug/build/ear-search/02d072a6a6b2c992/out/search_core-02d072a6a6b2c992)
 
@@ -1011,29 +1182,29 @@ running 13 tests
 test planner_chooses_method_explainably ... ok
 test top_k_equals_full_search_truncated ... ok
 test bm25f_optimized_matches_brute_force_and_snapshot ... ok
-test exact_match_beats_prefix_only_document_with_adversarial_ids ... ok
-test wand_skips_to_later_blocks_with_higher_scores ... ok
 test numeric_and_category_filters_are_hard_constraints ... ok
-test dictionary_is_built_from_catalog_terms ... ok
-test field_weights_prefer_title_over_description ... ok
 test filters_are_applied_before_top_k_truncation ... ok
+test exact_match_beats_prefix_only_document_with_adversarial_ids ... ok
+test dictionary_is_built_from_catalog_terms ... ok
+test wand_skips_to_later_blocks_with_higher_scores ... ok
+test field_weights_prefer_title_over_description ... ok
 test dictionary_prefers_exact_length_bucket_over_neighbours ... ok
-test filtered_wand_matches_filtered_brute_force ... ok
 test prefix_expansion_is_disabled_when_exact_term_exists ... ok
+test filtered_wand_matches_filtered_brute_force ... ok
 test wand_matches_full_bm25f_on_random_documents ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
 
      Running tests/softline_adapter.rs (target/debug/build/ear-search/1caf26ade8e1016f/out/softline_adapter-1caf26ade8e1016f)
 
 running 8 tests
-test real_feed_stats ... ignored, requires SOFTLINE_FEED pointing at the real feed
 test detects_gzip_signature ... ok
+test real_feed_stats ... ignored, requires SOFTLINE_FEED pointing at the real feed
 test group_id_element_is_used_when_attribute_is_missing ... ok
 test network_equipment_is_not_a_server ... ok
+test zero_price_is_not_free_and_identity_fields_are_separate ... ok
 test parses_fixture_and_never_resolves_external_entities ... ok
 test duplicate_params_survive_and_markers_are_dropped ... ok
-test zero_price_is_not_free_and_identity_fields_are_separate ... ok
 test gzipped_feed_uses_the_optional_gzip_tool ... ok
 
 test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
@@ -1049,5 +1220,5 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 === clippy.log ===
     Checking ear-search v0.1.0 (<repo>)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.14s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.03s
 

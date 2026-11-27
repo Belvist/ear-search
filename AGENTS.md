@@ -9,8 +9,9 @@
 - Блок 1 Foundation готов по поисковому контуру; гейт открыт только до анализа реального фида.
 - Блоки 1–4 реализованы; гейт блока 4 по P95 ≤10 мс не пройден (41–44 мс). Блок 5 начат: реальный фид Softline подключён.
 - Реальный каталог: 136 040 предложений, 44 601 доступных, 80 269 нулевых цен, 4 413 group_id — контрольные числа совпали. Адаптер потоковый, фид не коммитится.
-- Quality gate на 16 запросах: «сервер»/«cthdth»/«rack сервер» → 4/4 Hardware; `сервре` — 3 Hardware + 1 Component; `сервак` выявил роутеры (тип Network); «серверное ПО» → Software; «SYS-621P-TRT» → точный Hardware. Недостатки честно зафиксированы (`замена vmware` → 0).
-- 188 тестов, fmt и clippy проходят. Сырые замеры: `research/results/softline-*.txt`, `block4-*.txt`.
+- Product Quality Sprint: search-as-you-type с debounce/AbortController/generation id; /suggest через товарный prefix index; intent-aware retrieval (объект до характеристик); RED `red-intent-retrieval.log`, `red-partial-analytics.log`; E2E `docs/verification/e2e-search-as-you-type.md`.
+- Quality gate на 16 запросах после исправлений: «сервер», «сервак», «сервре», «cthdth», «rack сервер», «сервер DDR5», «сервер без подписки» → 4/4 Hardware; «SYS-621P-TRT» → точный Hardware. Остатки: «сервер до 300к» и «замена VMware» → 0; «серверное ПО»/антивирус — 3 товара.
+- 259 тестов, fmt и clippy проходят. Сырые замеры: `research/results/softline-*.txt`, `block4-*.txt`.
 - Полные копии Earflow остаются в истории коммитов `1d57bb0` и `14d9d2b`; переписывание истории без явного разрешения не выполнялось.
 
 ## Единые источники истины

@@ -434,6 +434,38 @@ fn diversity_groups_offers_without_group_id_by_title_and_vendor() {
 }
 
 #[test]
+fn server_with_memory_modifier_remains_a_server() {
+    let path = scratch("intent-modifier");
+    let make = |id: u64, title: &str, kind: &str, category: &str| Document {
+        id,
+        title: title.to_string(),
+        sku: format!("SKU-{id}"),
+        description: String::new(),
+        category: category.to_string(),
+        attributes: vec![
+            number("price", 1000.0, "RUB"),
+            (
+                "product_type".to_string(),
+                AttributeValue::Text(kind.to_string()),
+            ),
+        ],
+    };
+    let engine = SearchEngine::open_or_build(
+        &path,
+        vec![
+            make(1, "Сервер DDR5", "Hardware", "Rack-серверы"),
+            make(2, "Сервер DDR5 память", "Component", "Память"),
+            make(3, "Серверное ПО", "Software", "Серверное ПО"),
+        ],
+    )
+    .unwrap();
+    let hits = engine.search_diverse_ranked("сервер ddr5", Context::default(), 3, 1);
+    assert_eq!(hits.len(), 1, "hits: {hits:?}");
+    assert_eq!(hits[0].doc_id, 1);
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
 fn interpretation_cost_affects_its_weight() {
     let cheap = QueryInterpretation {
         expr: QueryExpr::Term("сервер".to_string()),
@@ -448,4 +480,82 @@ fn interpretation_cost_affects_its_weight() {
         constraints: Vec::new(),
     };
     assert!(interpretation_weight(&cheap) > interpretation_weight(&expensive));
+}
+
+#[test]
+fn brand_is_a_soft_preference_not_a_hard_filter() {
+    let path = scratch("brand-pref");
+    let make = |id: u64, title: &str, vendor: &str| Document {
+        id,
+        title: title.to_string(),
+        sku: format!("SKU-{id}"),
+        description: String::new(),
+        category: "Rack-серверы".to_string(),
+        attributes: vec![
+            number("price", 1000.0, "RUB"),
+            (
+                "vendor".to_string(),
+                AttributeValue::Text(vendor.to_string()),
+            ),
+            (
+                "product_type".to_string(),
+                AttributeValue::Text("Hardware".to_string()),
+            ),
+        ],
+    };
+    let engine = SearchEngine::open_or_build(
+        &path,
+        vec![
+            make(1, "Rack-сервер HPE", "HPE"),
+            make(2, "Rack-сервер Dell", "Dell"),
+        ],
+    )
+    .unwrap();
+    let hits = engine.search_diverse_ranked("сервер Dell", Context::default(), 2, 10);
+    assert_eq!(hits.first().map(|hit| hit.doc_id), Some(2));
+    assert_eq!(
+        hits.len(),
+        2,
+        "brand preference must not silently drop other servers"
+    );
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn fallback_candidates_obey_price_and_exclusion() {
+    let path = scratch("fallback-constraints");
+    let make = |id: u64, title: &str, price: f64, vendor: &str| Document {
+        id,
+        title: title.to_string(),
+        sku: format!("SKU-{id}"),
+        description: String::new(),
+        category: "Rack-серверы".to_string(),
+        attributes: vec![
+            number("price", price, "RUB"),
+            (
+                "vendor".to_string(),
+                AttributeValue::Text(vendor.to_string()),
+            ),
+            (
+                "product_type".to_string(),
+                AttributeValue::Text("Hardware".to_string()),
+            ),
+        ],
+    };
+    let engine = SearchEngine::open_or_build(
+        &path,
+        vec![
+            make(1, "Rack-сервер Dell", 40000.0, "Dell"),
+            make(2, "Rack-сервер HPE", 50000.0, "HPE"),
+        ],
+    )
+    .unwrap();
+    let cheap = engine.search_diverse_ranked("сервер до 40к", Context::default(), 10, 10);
+    assert_eq!(
+        cheap.iter().map(|hit| hit.doc_id).collect::<Vec<_>>(),
+        vec![1]
+    );
+    let no_dell = engine.search_diverse_ranked("сервер не Dell", Context::default(), 10, 10);
+    assert!(no_dell.iter().all(|hit| hit.doc_id != 1));
+    std::fs::remove_file(&path).unwrap();
 }

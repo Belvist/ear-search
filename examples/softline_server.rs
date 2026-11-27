@@ -22,17 +22,25 @@
 #[path = "../adapters/softline/mod.rs"]
 mod softline;
 
+use ear_search::analytics::{AnalyticsStore, Metrics, SearchEvent};
 use ear_search::api::SearchEngine;
+use ear_search::compiler::ast::Constraint;
 use ear_search::document::{AttributeValue, Document};
+use ear_search::knowledge::relation::Relation;
 use ear_search::language::Context;
-use std::collections::HashMap;
+use ear_search::recommend::{recommend, RecommendationKind};
+use ear_search::suggest::{ProductSuggestion, SuggestionKind};
+use std::cmp::Ordering;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
+use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "usage: softline_server <snapshot_dir> [feed_path]\nenv: EAR_UI_PORT=8080, EAR_CATALOG=/path/to/feed.xml (or catalog.jsonl)";
 
@@ -502,6 +510,22 @@ fn json_field(key: &str, value: &str) -> String {
     out
 }
 
+fn json_bool_field(key: &str, value: bool) -> String {
+    let mut out = String::new();
+    push_json_string(&mut out, key);
+    out.push(':');
+    out.push_str(if value { "true" } else { "false" });
+    out
+}
+
+fn json_number_field(key: &str, value: f64) -> String {
+    let mut out = String::new();
+    push_json_string(&mut out, key);
+    out.push(':');
+    out.push_str(&value.to_string());
+    out
+}
+
 fn attribute<'a>(document: &'a Document, key: &str) -> Option<&'a AttributeValue> {
     document
         .attributes
@@ -529,75 +553,789 @@ fn attribute_text(document: &Document, key: &str) -> String {
     }
 }
 
+/// Facets are read from the real catalogue at startup, never hardcoded.
+struct Facets {
+    brands: Vec<String>,
+    types: Vec<String>,
+}
+
 struct App {
     engine: SearchEngine,
     by_id: HashMap<u64, usize>,
+    /// Bridge: when `SearchEngine::analytics_store()` is integrated, switch
+    /// these reads/writes to that store. Until then the events below are the
+    /// single source of truth, built from the very requests the UI sent.
+    events: Mutex<Vec<SearchEvent>>,
+    last_query: Mutex<HashMap<String, String>>,
+    event_counter: AtomicU64,
+    facets: Facets,
+    relations: Vec<Relation>,
 }
 
-fn search_json(app: &App, query: &str) -> String {
-    let hits = app
-        .engine
-        .search_diverse_ranked(query, Context::default(), 20, 1);
-    let documents = app.engine.documents();
+fn normalize_key(value: &str) -> String {
+    value
+        .trim()
+        .to_lowercase()
+        .chars()
+        .map(|ch| if ch == 'ё' { 'е' } else { ch })
+        .collect()
+}
 
-    let mut items = Vec::with_capacity(hits.len());
-    for hit in hits {
-        let Some(&index) = app.by_id.get(&hit.doc_id) else {
-            continue;
-        };
-        let Some(document) = documents.get(index) else {
-            continue;
-        };
-        let mut fields = vec![format!("\"doc_id\":{}", hit.doc_id)];
-        fields.push(json_field("title", &document.title));
-        let sku = attribute_text(document, "vendor_code");
-        fields.push(json_field(
-            "sku",
-            if sku.is_empty() { &document.sku } else { &sku },
-        ));
-        let vendor = attribute_text(document, "vendor");
-        let brand = attribute_text(document, "brand");
-        fields.push(json_field(
-            "vendor",
-            if vendor.is_empty() { &brand } else { &vendor },
-        ));
-        let price = attribute_text(document, "price");
-        fields.push(json_field(
-            "price",
-            if price == "price_missing" { "" } else { &price },
-        ));
-        fields.push(json_field("url", &attribute_text(document, "url")));
-        fields.push(json_field("picture", &attribute_text(document, "picture")));
-        let category = attribute_text(document, "category_path");
-        fields.push(json_field(
-            "category",
-            if category.is_empty() {
-                &document.category
-            } else {
-                &category
-            },
-        ));
-        let availability = attribute_text(document, "availability");
-        let availability = if availability.is_empty() {
-            match attribute_text(document, "available").as_str() {
-                "true" => "В наличии".to_string(),
-                "false" => "Нет в наличии".to_string(),
-                _ => String::new(),
-            }
-        } else {
-            availability
-        };
-        if !availability.is_empty() {
-            fields.push(json_field("availability", &availability));
+fn query_tokens(query: &str) -> Vec<String> {
+    let mut tokens: Vec<String> = query
+        .split(|ch: char| !ch.is_alphanumeric())
+        .filter(|token| token.chars().count() >= 2)
+        .map(normalize_key)
+        .collect();
+    tokens.sort();
+    tokens.dedup();
+    tokens
+}
+
+fn price_number(document: &Document) -> Option<f64> {
+    match attribute(document, "price") {
+        Some(AttributeValue::Number { value, .. }) if value.is_finite() && *value > 0.0 => {
+            Some(*value)
         }
-        items.push(format!("{{{}}}", fields.join(",")));
+        Some(AttributeValue::Text(text)) => parse_number_text(text).filter(|value| *value > 0.0),
+        _ => None,
+    }
+}
+
+fn compare_price(left: &Document, right: &Document) -> Ordering {
+    match (price_number(left), price_number(right)) {
+        (Some(left), Some(right)) => left.total_cmp(&right),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
+fn availability_text(document: &Document) -> String {
+    let value = attribute_text(document, "availability");
+    if !value.is_empty() {
+        return value;
+    }
+    match attribute_text(document, "available").as_str() {
+        "true" => "В наличии".to_string(),
+        "false" => "Нет в наличии".to_string(),
+        _ => String::new(),
+    }
+}
+
+/// Attributes that actually contain query tokens: the UI highlights only
+/// those, so no match is invented by the presentation layer.
+fn matched_json(document: &Document, tokens: &[String]) -> String {
+    let mut entries = Vec::new();
+    for key in [
+        "vendor",
+        "brand",
+        "product_type",
+        "category_path",
+        "vendor_code",
+        "available",
+    ] {
+        let value = attribute_text(document, key);
+        if value.is_empty() || value == "price_missing" {
+            continue;
+        }
+        let folded = normalize_key(&value);
+        if tokens.iter().any(|token| folded.contains(token.as_str())) {
+            let mut entry = String::from("{");
+            entry.push_str(&json_field("key", key));
+            entry.push(',');
+            entry.push_str(&json_field("value", &value));
+            entry.push('}');
+            entries.push(entry);
+        }
+        if entries.len() == 4 {
+            break;
+        }
+    }
+    format!("[{}]", entries.join(","))
+}
+
+fn card_json(document: &Document, doc_id: u64, tokens: &[String]) -> String {
+    let mut fields = vec![format!("\"doc_id\":{doc_id}")];
+    fields.push(json_field("title", &document.title));
+    let sku = attribute_text(document, "vendor_code");
+    fields.push(json_field(
+        "sku",
+        if sku.is_empty() { &document.sku } else { &sku },
+    ));
+    let vendor = attribute_text(document, "vendor");
+    let brand = attribute_text(document, "brand");
+    fields.push(json_field(
+        "vendor",
+        if vendor.is_empty() { &brand } else { &vendor },
+    ));
+    let price = attribute_text(document, "price");
+    fields.push(json_field(
+        "price",
+        if price == "price_missing" { "" } else { &price },
+    ));
+    fields.push(json_field("url", &attribute_text(document, "url")));
+    fields.push(json_field("picture", &attribute_text(document, "picture")));
+    let category = attribute_text(document, "category_path");
+    fields.push(json_field(
+        "category",
+        if category.is_empty() {
+            &document.category
+        } else {
+            &category
+        },
+    ));
+    let availability = availability_text(document);
+    if !availability.is_empty() {
+        fields.push(json_field("availability", &availability));
+    }
+    fields.push(format!("\"matched\":{}", matched_json(document, tokens)));
+    format!("{{{}}}", fields.join(","))
+}
+
+#[derive(Default)]
+struct Filters {
+    brand: String,
+    product_type: String,
+    available: bool,
+    min: Option<f64>,
+    max: Option<f64>,
+    sort: String,
+}
+
+impl Filters {
+    fn active(&self) -> bool {
+        !self.brand.is_empty()
+            || !self.product_type.is_empty()
+            || self.available
+            || self.min.is_some()
+            || self.max.is_some()
+    }
+}
+
+fn parse_filters(query: &str) -> Filters {
+    let number = |key: &str| -> Option<f64> {
+        let value = query_value(query, key).parse::<f64>().ok()?;
+        (value.is_finite() && value >= 0.0).then_some(value)
+    };
+    Filters {
+        brand: query_value(query, "brand"),
+        product_type: query_value(query, "type"),
+        available: matches!(
+            query_value(query, "available").as_str(),
+            "1" | "true" | "yes"
+        ),
+        min: number("min"),
+        max: number("max"),
+        sort: query_value(query, "sort"),
+    }
+}
+
+fn matches_filters(document: &Document, filters: &Filters) -> bool {
+    if !filters.brand.is_empty() {
+        let wanted = normalize_key(&filters.brand);
+        let vendor = normalize_key(&attribute_text(document, "vendor"));
+        let brand = normalize_key(&attribute_text(document, "brand"));
+        if vendor != wanted && brand != wanted {
+            return false;
+        }
+    }
+    if !filters.product_type.is_empty()
+        && normalize_key(&attribute_text(document, "product_type"))
+            != normalize_key(&filters.product_type)
+    {
+        return false;
+    }
+    if filters.available {
+        let available = normalize_key(&attribute_text(document, "available")) == "true";
+        let label = normalize_key(&availability_text(document));
+        let in_stock = label.contains("в наличии") && !label.contains("нет в наличии");
+        if !available && !in_stock {
+            return false;
+        }
+    }
+    if filters.min.is_some() || filters.max.is_some() {
+        let Some(price) = price_number(document) else {
+            return false;
+        };
+        if filters.min.is_some_and(|min| price < min) || filters.max.is_some_and(|max| price > max)
+        {
+            return false;
+        }
+    }
+    true
+}
+
+fn facets_json(facets: &Facets) -> String {
+    fn array(values: &[String]) -> String {
+        let mut out = String::from("[");
+        for (index, value) in values.iter().enumerate() {
+            if index > 0 {
+                out.push(',');
+            }
+            push_json_string(&mut out, value);
+        }
+        out.push(']');
+        out
+    }
+    format!(
+        "{{\"brands\":{},\"types\":{}}}",
+        array(&facets.brands),
+        array(&facets.types)
+    )
+}
+
+fn constraint_text(constraint: &Constraint) -> String {
+    match constraint {
+        Constraint::Available => "только в наличии".to_string(),
+        Constraint::Brand(brand) => format!("бренд: {brand}"),
+        Constraint::Category(category) => format!("категория: {category}"),
+        Constraint::ExcludeBrand(brand) => format!("исключая бренд: {brand}"),
+        Constraint::AttributeEquals(key, _) => format!("атрибут: {key}"),
+        Constraint::AttributeRange(key, range) => {
+            format!("{key}: {}–{}", range.min, range.max)
+        }
+    }
+}
+
+fn explanation_item(title: &str, detail: &str) -> String {
+    let mut out = String::from("{");
+    out.push_str(&json_field("title", title));
+    out.push(',');
+    out.push_str(&json_field("detail", detail));
+    out.push('}');
+    out
+}
+
+/// Correction/intent comes from the engine compiler and language processor;
+/// no explanation is emitted when the engine has nothing to say.
+fn explanation_json(engine: &SearchEngine, query: &str) -> String {
+    let mut items = Vec::new();
+    if !query.trim().is_empty() {
+        let normalized =
+            ear_search::language::normalize_with(query, Context::default(), engine.dictionary());
+        if normalize_key(&normalized.canonical) != normalize_key(&normalized.original) {
+            let detail = format!("{} → {}", normalized.original, normalized.canonical);
+            items.push(explanation_item("Исправление запроса", &detail));
+        }
+        for alternative in normalized.alternatives.iter().take(2) {
+            if alternative.confidence >= 0.35
+                && normalize_key(&alternative.text) != normalize_key(&normalized.canonical)
+            {
+                let detail = format!(
+                    "{} (уверенность {:.2})",
+                    alternative.text, alternative.confidence
+                );
+                items.push(explanation_item("Возможный смысл", &detail));
+            }
+        }
+        let compiled = engine.compile(query, Context::default());
+        let mut seen = HashSet::new();
+        for interpretation in compiled.interpretations.iter().take(3) {
+            for constraint in &interpretation.constraints {
+                let text = constraint_text(constraint);
+                if seen.insert(text.clone()) {
+                    items.push(explanation_item("Ограничение запроса", &text));
+                }
+            }
+        }
+    }
+    format!("{{\"items\":[{}]}}", items.join(","))
+}
+
+/// Returns the response body, shown count and shown document ids (for analytics).
+fn search_response(
+    app: &App,
+    query: &str,
+    filters: &Filters,
+    partial: bool,
+) -> (String, usize, Vec<u64>) {
+    let pool = if filters.active() || filters.sort != "relevance" {
+        80
+    } else {
+        20
+    };
+    let hits = if query.trim().is_empty() {
+        Vec::new()
+    } else {
+        app.engine
+            .search_diverse_ranked(query, Context::default(), pool, 1)
+    };
+    let documents = app.engine.documents();
+    let tokens = query_tokens(query);
+    let mut picked: Vec<(u64, usize)> = hits
+        .into_iter()
+        .filter_map(|hit| {
+            let index = *app.by_id.get(&hit.doc_id)?;
+            let document = documents.get(index)?;
+            matches_filters(document, filters).then_some((hit.doc_id, index))
+        })
+        .collect();
+    let candidates = picked.len();
+    match filters.sort.as_str() {
+        "price_asc" => {
+            picked.sort_by(|left, right| compare_price(&documents[left.1], &documents[right.1]))
+        }
+        "price_desc" => {
+            picked.sort_by(|left, right| compare_price(&documents[right.1], &documents[left.1]))
+        }
+        "title" => picked.sort_by(|left, right| {
+            normalize_key(&documents[left.1].title).cmp(&normalize_key(&documents[right.1].title))
+        }),
+        _ => {}
+    }
+    picked.truncate(20);
+
+    let mut items = Vec::with_capacity(picked.len());
+    let mut shown = Vec::with_capacity(picked.len());
+    for (doc_id, index) in picked {
+        shown.push(doc_id);
+        items.push(card_json(&documents[index], doc_id, &tokens));
     }
 
     let mut out = String::from("{\"query\":");
     push_json_string(&mut out, query);
     out.push_str(",\"hits\":[");
     out.push_str(&items.join(","));
-    out.push_str("]}");
+    out.push_str("],\"count\":");
+    out.push_str(&shown.len().to_string());
+    out.push_str(",\"candidates\":");
+    out.push_str(&candidates.to_string());
+    out.push_str(",\"partial\":");
+    out.push_str(if partial { "true" } else { "false" });
+    out.push_str(",\"facets\":");
+    out.push_str(&facets_json(&app.facets));
+    out.push_str(",\"explanation\":");
+    out.push_str(&explanation_json(&app.engine, query));
+    out.push('}');
+    (out, shown.len(), shown)
+}
+
+// ------------------------------------------------- analytics bridge (std only)
+
+fn now_nanos() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos()
+}
+
+fn clean_id(value: &str) -> String {
+    value
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
+        .take(64)
+        .collect()
+}
+
+fn session_id(head: &str, query: &str, app: &App) -> String {
+    let from_query = clean_id(&query_value(query, "session_id"));
+    let from_cookie = head
+        .lines()
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            if !name.eq_ignore_ascii_case("cookie") {
+                return None;
+            }
+            value.split(';').find_map(|part| {
+                let (key, val) = part.trim().split_once('=')?;
+                (key == "ear_sid").then(|| clean_id(val))
+            })
+        })
+        .unwrap_or_default();
+    let chosen = if !from_query.is_empty() {
+        from_query
+    } else {
+        from_cookie
+    };
+    if chosen.is_empty() {
+        format!(
+            "s-{}-{}",
+            now_nanos(),
+            app.event_counter.load(AtomicOrdering::Relaxed)
+        )
+    } else {
+        chosen
+    }
+}
+
+fn next_event_id(app: &App) -> String {
+    format!(
+        "e-{}-{}",
+        now_nanos(),
+        app.event_counter.fetch_add(1, AtomicOrdering::Relaxed)
+    )
+}
+
+fn record_search(
+    app: &App,
+    session: &str,
+    query: &str,
+    partial: bool,
+    shown: Vec<u64>,
+    result_count: usize,
+    latency_ms: u32,
+) {
+    let repeated = if partial {
+        false
+    } else {
+        let mut last = app
+            .last_query
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let repeated = last.get(session).is_some_and(|previous| previous == query);
+        last.insert(session.to_string(), query.to_string());
+        repeated
+    };
+    // `partial` is encoded in `intent`: a keystroke is recorded for query-log
+    // analysis but excluded from business metrics below. No sale is created.
+    let event = SearchEvent {
+        event_id: next_event_id(app),
+        session_id: session.to_string(),
+        query: query.to_string(),
+        intent: if partial { "partial" } else { "search" }.to_string(),
+        shown,
+        result_count,
+        clicked: None,
+        product_view: false,
+        cart: false,
+        purchase: false,
+        repeated,
+        latency_ms,
+    };
+    app.events
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .push(event);
+}
+
+fn completed_events(app: &App) -> Vec<SearchEvent> {
+    app.events
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .iter()
+        .filter(|event| event.intent != "partial")
+        .cloned()
+        .collect()
+}
+
+fn mark_product_view(app: &App, session: &str) {
+    let mut events = app.events.lock().unwrap_or_else(|error| error.into_inner());
+    if let Some(event) = events.iter_mut().rev().find(|event| {
+        event.session_id == session && event.intent != "partial" && !event.query.is_empty()
+    }) {
+        event.product_view = true;
+    }
+}
+
+fn event_json(event: &SearchEvent) -> String {
+    let mut out = String::from("{");
+    out.push_str(&json_field("event_id", &event.event_id));
+    out.push(',');
+    out.push_str(&json_field("session_id", &event.session_id));
+    out.push(',');
+    out.push_str(&json_field("query", &event.query));
+    out.push(',');
+    out.push_str(&json_field("intent", &event.intent));
+    out.push_str(",\"shown\":[");
+    for (index, doc_id) in event.shown.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        out.push_str(&doc_id.to_string());
+    }
+    out.push(']');
+    let _ = write!(out, ",\"result_count\":{},\"clicked\":", event.result_count);
+    match event.clicked {
+        Some(doc_id) => {
+            let _ = write!(out, "{doc_id}");
+        }
+        None => out.push_str("null"),
+    }
+    for (name, value) in [
+        ("product_view", event.product_view),
+        ("cart", event.cart),
+        ("purchase", event.purchase),
+        ("repeated", event.repeated),
+    ] {
+        out.push(',');
+        out.push_str(&json_bool_field(name, value));
+    }
+    let _ = write!(out, ",\"latency_ms\":{}}}", event.latency_ms);
+    out
+}
+
+fn analytics_json(app: &App) -> String {
+    let events = app
+        .events
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    let completed = completed_events(app);
+    let metrics: Metrics = Metrics::from_events(&completed);
+    let mut store = AnalyticsStore::new();
+    for event in &completed {
+        store.record(event.clone());
+    }
+    let unmet = store.unmet().top_unmet(10);
+    let partial_events = events.len() - completed.len();
+
+    let mut out = String::from("{\"metrics\":{\"searches\":");
+    out.push_str(&metrics.searches.to_string());
+    for (name, value) in [
+        ("zero_results_rate", metrics.zero_results_rate),
+        ("search_ctr", metrics.search_ctr),
+        ("reformulation_rate", metrics.reformulation_rate),
+        ("search_conversion", metrics.search_conversion),
+        ("product_view_rate", metrics.product_view_rate),
+        ("cart_rate", metrics.cart_rate),
+        ("avg_latency_ms", metrics.avg_latency_ms),
+        ("p95_latency_ms", metrics.p95_latency_ms),
+    ] {
+        out.push(',');
+        out.push_str(&json_number_field(name, value));
+    }
+    let _ = write!(
+        out,
+        "}},\"total_events\":{},\"completed_events\":{},\"partial_events\":{},",
+        events.len(),
+        completed.len(),
+        partial_events
+    );
+    out.push_str("\"unmet\":[");
+    for (index, (query, count)) in unmet.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        out.push('[');
+        push_json_string(&mut out, query);
+        let _ = write!(out, ",{count}]");
+    }
+    out.push_str("],\"events\":[");
+    let recent: Vec<&SearchEvent> = events.iter().rev().take(50).collect();
+    for (index, event) in recent.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        out.push_str(&event_json(event));
+    }
+    out.push_str("],\"note\":");
+    push_json_string(
+        &mut out,
+        "Metrics count completed searches only; partial keystroke events are logged with intent=partial and excluded.",
+    );
+    out.push('}');
+    out
+}
+
+fn html_escape(value: &str) -> String {
+    let mut out = String::new();
+    for ch in value.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+fn analytics_html(app: &App) -> String {
+    let events = app
+        .events
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    let completed = completed_events(app);
+    let metrics: Metrics = Metrics::from_events(&completed);
+    let mut store = AnalyticsStore::new();
+    for event in &completed {
+        store.record(event.clone());
+    }
+    let rows = [
+        ("Завершённых поисков", metrics.searches.to_string()),
+        (
+            "Доля пустых выдач",
+            format!("{:.1}%", metrics.zero_results_rate * 100.0),
+        ),
+        ("CTR выдачи", format!("{:.1}%", metrics.search_ctr * 100.0)),
+        (
+            "Повторные запросы",
+            format!("{:.1}%", metrics.reformulation_rate * 100.0),
+        ),
+        (
+            "Просмотр карточки",
+            format!("{:.1}%", metrics.product_view_rate * 100.0),
+        ),
+        (
+            "Средняя задержка",
+            format!("{:.1} мс", metrics.avg_latency_ms),
+        ),
+        ("P95 задержки", format!("{:.1} мс", metrics.p95_latency_ms)),
+        (
+            "Частичных запросов (не в метриках)",
+            (events.len() - completed.len()).to_string(),
+        ),
+    ];
+    let mut out = String::from(
+        "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+         <title>EAR Search — аналитика</title><style>\
+         body{margin:0;background:#f6f7f9;color:#1d2430;font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif}\
+         .wrap{max-width:900px;margin:0 auto;padding:32px 20px}h1{font-size:26px;letter-spacing:-.03em}\
+         table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e4e7ec;border-radius:12px;overflow:hidden}\
+         td,th{padding:10px 14px;border-bottom:1px solid #eef0f3;text-align:left}th:last-child,td:last-child{text-align:right}\
+         p{color:#475467}code{color:#176b63}a{color:#176b63}</style></head><body><div class=\"wrap\">\
+         <h1>Аналитика поиска</h1>\
+         <p>Показатели считаются только по завершённым поискам (Enter или выбор подсказки). \
+         Посимвольные запросы (<code>partial=true</code>) пишутся в журнал с intent=partial и не попадают в метрики. \
+         Покупки и корзина не фиксируются.</p><table>",
+    );
+    for (label, value) in rows {
+        let _ = write!(
+            out,
+            "<tr><td>{}</td><td>{}</td></tr>",
+            html_escape(label),
+            html_escape(&value)
+        );
+    }
+    out.push_str("</table><h2>Запросы без результатов</h2><table>");
+    for (query, count) in store.unmet().top_unmet(10) {
+        let _ = write!(
+            out,
+            "<tr><td>{}</td><td>{}</td></tr>",
+            html_escape(&query),
+            count
+        );
+    }
+    out.push_str("</table><p><a href=\"/\">← К поиску</a> · <a href=\"/api/analytics\">JSON</a></p></div></body></html>");
+    out
+}
+
+// ----------------------------------------------------------- engine bridges
+
+fn suggestion_kind(kind: SuggestionKind) -> &'static str {
+    match kind {
+        SuggestionKind::Query => "query",
+        SuggestionKind::Category => "category",
+        SuggestionKind::Brand => "brand",
+        SuggestionKind::Product => "product",
+    }
+}
+
+/// Suggestions come from the engine's real prefix index. Photos, titles and
+/// prices are attached from the first real document of each suggestion.
+fn suggest_json(app: &App, query: &str) -> String {
+    let suggestions: Vec<ProductSuggestion> = if query.trim().is_empty() {
+        Vec::new()
+    } else {
+        app.engine.suggest_products(query, 8)
+    };
+    let documents = app.engine.documents();
+    let tokens = query_tokens(query);
+    let mut items = Vec::new();
+    for suggestion in suggestions {
+        let mut item = String::from("{");
+        item.push_str(&json_field("text", &suggestion.text));
+        item.push(',');
+        item.push_str(&json_field("kind", suggestion_kind(suggestion.kind)));
+        item.push_str(",\"popularity\":");
+        item.push_str(&suggestion.popularity.to_string());
+        item.push_str(",\"doc_ids\":[");
+        for (index, doc_id) in suggestion.doc_ids.iter().enumerate() {
+            if index > 0 {
+                item.push(',');
+            }
+            let _ = write!(item, "{doc_id}");
+        }
+        item.push(']');
+        if let Some(&doc_id) = suggestion.doc_ids.first() {
+            if let Some(&index) = app.by_id.get(&doc_id) {
+                if let Some(document) = documents.get(index) {
+                    item.push_str(",\"card\":");
+                    item.push_str(&card_json(document, doc_id, &tokens));
+                }
+            }
+        }
+        item.push('}');
+        items.push(item);
+    }
+    let mut out = String::from("{\"query\":");
+    push_json_string(&mut out, query);
+    out.push_str(",\"suggestions\":[");
+    out.push_str(&items.join(","));
+    out.push_str("],\"source\":\"engine\"}");
+    out
+}
+
+fn recommendation_kind(kind: RecommendationKind) -> &'static str {
+    match kind {
+        RecommendationKind::Alternative => "alternative",
+        RecommendationKind::Component => "component",
+        RecommendationKind::Upsell => "upsell",
+        RecommendationKind::CrossSell => "cross_sell",
+        RecommendationKind::CheaperVariant => "cheaper_variant",
+    }
+}
+
+/// Related products come from explicit relations and numeric evidence in the
+/// engine, never from co-occurrence or invented "similar items".
+fn product_json(app: &App, id: u64, session: &str) -> String {
+    let mut out = String::from("{\"product\":");
+    let found = app
+        .by_id
+        .get(&id)
+        .and_then(|index| app.engine.documents().get(*index));
+    match found {
+        Some(document) => {
+            out.push_str(&card_json(document, id, &[]));
+            let recommendations = recommend(
+                document,
+                app.engine.documents(),
+                &app.relations,
+                app.engine.knowledge(),
+                8,
+            );
+            let documents = app.engine.documents();
+            let mut related = Vec::new();
+            for recommendation in recommendations {
+                let Some(&index) = app.by_id.get(&recommendation.doc_id) else {
+                    continue;
+                };
+                let Some(candidate) = documents.get(index) else {
+                    continue;
+                };
+                let mut item = String::from("{");
+                let _ = write!(item, "\"doc_id\":{},", recommendation.doc_id);
+                item.push_str(&json_field(
+                    "kind",
+                    recommendation_kind(recommendation.kind),
+                ));
+                let _ = write!(item, ",\"confidence\":{},", recommendation.confidence);
+                item.push_str(&json_field("reason", &recommendation.reason));
+                item.push_str(",\"card\":");
+                item.push_str(&card_json(candidate, recommendation.doc_id, &[]));
+                item.push('}');
+                related.push(item);
+            }
+            out.push_str(",\"related\":[");
+            out.push_str(&related.join(","));
+            out.push(']');
+            out.push_str(",\"related_note\":");
+            push_json_string(&mut out, "Подтверждённых связей для этого товара нет.");
+        }
+        None => {
+            out.push_str("null,\"related\":[],\"related_note\":");
+            push_json_string(&mut out, "Товар не найден в каталоге.");
+        }
+    }
+    out.push('}');
+    if found.is_some() {
+        mark_product_view(app, session);
+    }
     out
 }
 
@@ -743,8 +1481,24 @@ fn handle(mut stream: TcpStream, app: Arc<App>) {
             );
         }
         "/search" => {
-            let query = query_value(query, "q");
-            let body = search_json(&app, &query);
+            let started = Instant::now();
+            let raw_query = query_value(query, "q");
+            let partial = matches!(query_value(query, "partial").as_str(), "1" | "true" | "yes");
+            let session = session_id(&head, query, &app);
+            let filters = parse_filters(query);
+            let (body, count, shown) = search_response(&app, &raw_query, &filters, partial);
+            // An empty initial page load is not a search: it only populates facets.
+            if !raw_query.trim().is_empty() {
+                record_search(
+                    &app,
+                    &session,
+                    &raw_query,
+                    partial,
+                    shown,
+                    count,
+                    started.elapsed().as_millis().min(u32::MAX as u128) as u32,
+                );
+            }
             respond(
                 &mut stream,
                 "200 OK",
@@ -752,6 +1506,42 @@ fn handle(mut stream: TcpStream, app: Arc<App>) {
                 body.as_bytes(),
             );
         }
+        "/suggest" => {
+            let query = query_value(query, "q");
+            let body = suggest_json(&app, &query);
+            respond(
+                &mut stream,
+                "200 OK",
+                "application/json; charset=utf-8",
+                body.as_bytes(),
+            );
+        }
+        "/product" => {
+            let session = session_id(&head, query, &app);
+            let id = query_value(query, "id").parse::<u64>().unwrap_or(0);
+            let body = product_json(&app, id, &session);
+            respond(
+                &mut stream,
+                "200 OK",
+                "application/json; charset=utf-8",
+                body.as_bytes(),
+            );
+        }
+        "/api/analytics" => {
+            let body = analytics_json(&app);
+            respond(
+                &mut stream,
+                "200 OK",
+                "application/json; charset=utf-8",
+                body.as_bytes(),
+            );
+        }
+        "/analytics" => respond(
+            &mut stream,
+            "200 OK",
+            "text/html; charset=utf-8",
+            analytics_html(&app).as_bytes(),
+        ),
         _ => respond(
             &mut stream,
             "404 Not Found",
@@ -796,7 +1586,41 @@ fn main() {
         .enumerate()
         .map(|(index, document)| (document.id, index))
         .collect();
-    let app = Arc::new(App { engine, by_id });
+    let mut brands = BTreeSet::new();
+    let mut types = BTreeSet::new();
+    for document in engine.documents() {
+        for value in [
+            attribute_text(document, "vendor"),
+            attribute_text(document, "brand"),
+        ] {
+            if !value.is_empty() {
+                brands.insert(value);
+            }
+        }
+        let product_type = attribute_text(document, "product_type");
+        if !product_type.is_empty() {
+            types.insert(product_type);
+        }
+    }
+    let facets = Facets {
+        brands: brands.into_iter().collect(),
+        types: types.into_iter().collect(),
+    };
+    let relations: Vec<Relation> = engine
+        .knowledge()
+        .relation_index()
+        .iter()
+        .cloned()
+        .collect();
+    let app = Arc::new(App {
+        engine,
+        by_id,
+        events: Mutex::new(Vec::new()),
+        last_query: Mutex::new(HashMap::new()),
+        event_counter: AtomicU64::new(0),
+        facets,
+        relations,
+    });
 
     let port: u16 = std::env::var("EAR_UI_PORT")
         .ok()

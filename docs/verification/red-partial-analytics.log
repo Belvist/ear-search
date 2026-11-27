@@ -1,0 +1,25 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.83s
+     Running tests/recommend_analytics.rs (target/debug/build/ear-search/dde409fdc8f3c3a7/out/recommend_analytics-dde409fdc8f3c3a7)
+
+running 1 test
+test keystroke_events_with_nonempty_query_are_partial_inputs ... FAILED
+
+failures:
+
+---- keystroke_events_with_nonempty_query_are_partial_inputs stdout ----
+
+thread 'keystroke_events_with_nonempty_query_are_partial_inputs' (47439033) panicked at tests/recommend_analytics.rs:686:5:
+assertion `left == right` failed
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    keystroke_events_with_nonempty_query_are_partial_inputs
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 14 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test recommend_analytics`
+EXIT=101

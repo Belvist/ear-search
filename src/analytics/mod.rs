@@ -10,8 +10,10 @@
 //! равен нулю и метод возвращает `0.0`: это означает «нет данных», а не
 //! идеальный показатель. См. [`Metrics`].
 
+pub mod dashboard;
 mod events;
 mod metrics;
 
+pub use dashboard::{DashboardData, UNDERFILLED_BELOW};
 pub use events::{AnalyticsStore, SearchEvent};
 pub use metrics::{Metrics, QueryLogAggregate};

@@ -1,10 +1,12 @@
 //! Поисковый API: разные интерпретации, жёсткие фильтры и выбираемый план.
 
+use crate::analytics::{AnalyticsStore, SearchEvent};
 use crate::compiler::ast::{
     CompiledQuery, ExecutionPlan, Method, QueryExpr, QueryInterpretation, RelationQuery,
     RelationType,
 };
 use crate::compiler::compile as compile_query;
+use crate::compiler::intent::{intent_accepts, resolve_intent, ProductIntent};
 use crate::document::{self, documents_fingerprint, Document};
 use crate::execution::daat::{
     search_bounded_with_stats, search_daat_with_stats, DaatMode, DaatStats,
@@ -23,8 +25,11 @@ use crate::language::correction::CorrectionIndex;
 use crate::language::dictionary::TermDictionary;
 use crate::language::{self, Context, MIN_ALTERNATIVE_CONFIDENCE};
 use crate::optimizer;
+use crate::ranking::evidence_v2::evidence_features;
 use crate::ranking::{evidence_score, explain, EvidenceFeatures, RankingWeights};
 use crate::storage::{self, StorageError};
+use crate::suggest::product_prefix::ProductPrefixIndex;
+use crate::suggest::ProductSuggestion;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::Path;
@@ -97,6 +102,9 @@ pub struct SearchEngine {
     range_index: Option<RangeIndex>,
     price_index: NumericIndex,
     category_index: CategoryIndex,
+    id_to_index: HashMap<u64, usize>,
+    prefix_index: ProductPrefixIndex,
+    analytics: AnalyticsStore,
 }
 
 impl SearchEngine {
@@ -129,6 +137,13 @@ impl SearchEngine {
         };
         let price_index = NumericIndex::build(&documents, "price");
         let category_index = CategoryIndex::build(&documents);
+        let id_to_index = documents
+            .iter()
+            .enumerate()
+            .map(|(index, document)| (document.id, index))
+            .collect();
+        // Префиксный индекс и связи строятся один раз при открытии каталога.
+        let prefix_index = ProductPrefixIndex::build(&documents);
         Ok(Self {
             documents,
             index,
@@ -140,7 +155,23 @@ impl SearchEngine {
             range_index,
             price_index,
             category_index,
+            id_to_index,
+            prefix_index,
+            analytics: AnalyticsStore::default(),
         })
+    }
+
+    /// Товарные подсказки по незавершённому последнему слову.
+    pub fn suggest_products(&self, prefix: &str, limit: usize) -> Vec<ProductSuggestion> {
+        self.prefix_index.suggest(prefix, limit)
+    }
+
+    pub fn record_event(&mut self, event: SearchEvent) {
+        self.analytics.record(event);
+    }
+
+    pub fn analytics_store(&self) -> &AnalyticsStore {
+        &self.analytics
     }
 
     /// Обычный поиск с фильтрами по умолчанию и ограничением Top-20.
@@ -174,10 +205,11 @@ impl SearchEngine {
         k: usize,
         weights: &RankingWeights,
     ) -> Vec<EvidenceHit> {
-        let hits = self.search_intelligent_k(raw_query, context, k);
+        let compiled = self.compile(raw_query, context);
+        // Один вызов компилятора: кандидаты и объяснения из одного AST.
+        let (hits, _) = self.search_compiled_impl(&compiled, k, None);
         let normalized = language::normalize_with(raw_query, context, &self.dictionary);
         let terms = document::tokenize(&normalized.canonical);
-        let compiled = self.compile(raw_query, context);
         // Кандидаты приходят из разных интерпретаций: используем агрегат,
         // чтобы не приписывать всем хитам cost/confidence первой из них.
         let confidence = compiled
@@ -190,13 +222,7 @@ impl SearchEngine {
             .iter()
             .map(|item| item.cost)
             .fold(f32::INFINITY, f32::min);
-        let id_to_index: HashMap<u64, usize> = self
-            .index
-            .doc_ids()
-            .iter()
-            .enumerate()
-            .map(|(index, id)| (*id, index))
-            .collect();
+        let id_to_index = &self.id_to_index;
         let mut relations: Vec<&RelationQuery> = Vec::new();
         for interpretation in &compiled.interpretations {
             collect_relations(&interpretation.expr, &mut relations);
@@ -256,28 +282,8 @@ impl SearchEngine {
         evidence_hits
     }
 
-    /// Тип товара как evidence: выбран по формулировке запроса, не по ID товаров.
-    fn intent_product_type(&self, raw_query: &str) -> Option<&'static str> {
-        // Тем же языковым движком: `cthdth`/`сервре` → `сервер`,
-        // `сервак` → `серверное оборудование`. Без литералов под тест-запросы.
-        let normalized = language::normalize_with(raw_query, Context::default(), &self.dictionary);
-        let q = fold_name(&normalized.canonical);
-        if q.contains("серверное по")
-            || q.contains("операционная система")
-            || q.contains("антивирус")
-        {
-            return Some("Software");
-        }
-        if q.contains("оперативка") || q.contains("память") || q.contains("ddr5") {
-            return Some("Component");
-        }
-        if q.contains("сервер") || q.contains("rack") {
-            return Some("Hardware");
-        }
-        None
-    }
-
-    /// Поиск с typename evidence и разнообразием по `group_id`.
+    /// Intent-aware поиск: объект определяется до характеристик и фильтрует
+    /// кандидатов до ранжирования, а не множителем после него.
     pub fn search_diverse_ranked(
         &self,
         raw_query: &str,
@@ -288,59 +294,160 @@ impl SearchEngine {
         if k == 0 || max_per_group == 0 {
             return Vec::new();
         }
-        let preferred = self.intent_product_type(raw_query);
-        let mut pool = self.search_intelligent_k(raw_query, context, k.saturating_mul(10).max(50));
-        if let Some(expected) = preferred {
-            let id_to_index: HashMap<u64, usize> = self
-                .index
-                .doc_ids()
-                .iter()
-                .enumerate()
-                .map(|(index, id)| (*id, index))
-                .collect();
-            for hit in &mut pool {
-                let Some(&doc_index) = id_to_index.get(&hit.doc_id) else {
-                    continue;
-                };
-                let actual =
-                    self.documents[doc_index]
-                        .attributes
-                        .iter()
-                        .find_map(|(key, value)| {
-                            if key == "product_type" {
-                                match value {
-                                    document::AttributeValue::Text(text) => Some(text.as_str()),
-                                    _ => None,
-                                }
-                            } else {
-                                None
-                            }
-                        });
-                if actual == Some(expected) {
-                    hit.score *= 4.0;
+        let intent = resolve_intent(raw_query);
+        let mut pool = self.search_intelligent_k(raw_query, context, k.saturating_mul(12).max(80));
+        // Синонимы («сервак» → сервер) расширяют предметное намерение через
+        // товарный prefix-индекс, а не заменой запроса случайной фразой.
+        if intent.primary != ProductIntent::Unknown {
+            let anchor = match intent.primary {
+                ProductIntent::PhysicalServer => Some("сервер"),
+                ProductIntent::ServerSoftware => Some("программное обеспечение"),
+                ProductIntent::Memory => Some("память"),
+                ProductIntent::Component => Some("комплектующие"),
+                ProductIntent::Network => Some("роутер"),
+                _ => None,
+            };
+            if let Some(anchor) = anchor {
+                for hit in self.search_intelligent_k(anchor, context, k.saturating_mul(12).max(80))
+                {
+                    pool.push(hit);
                 }
             }
-            pool.sort_by(|a, b| {
-                b.score
-                    .total_cmp(&a.score)
-                    .then_with(|| a.doc_id.cmp(&b.doc_id))
-            });
+            let mut present: std::collections::HashSet<u64> =
+                pool.iter().map(|hit| hit.doc_id).collect();
+            for suggestion in self.prefix_index.suggest(raw_query, k.saturating_mul(3)) {
+                for doc_id in suggestion.doc_ids {
+                    if present.insert(doc_id) {
+                        pool.push(Hit { doc_id, score: 0.1 });
+                    }
+                    if pool.len() >= k.saturating_mul(3) {
+                        break;
+                    }
+                }
+            }
         }
-        self.apply_group_diversity(pool, k, max_per_group)
+        let mut unique_pool: HashMap<u64, f32> = HashMap::new();
+        for hit in pool {
+            let entry = unique_pool.entry(hit.doc_id).or_insert(f32::NEG_INFINITY);
+            if hit.score > *entry {
+                *entry = hit.score;
+            }
+        }
+        let mut pool: Vec<Hit> = unique_pool
+            .into_iter()
+            .map(|(doc_id, score)| Hit { doc_id, score })
+            .collect();
+        pool.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| a.doc_id.cmp(&b.doc_id))
+        });
+        let weights = RankingWeights::default();
+        let weight_values = weights.as_slice();
+        let mut primary_hits: Vec<Hit> = Vec::with_capacity(pool.len());
+        let mut alternative_hits: Vec<Hit> = Vec::new();
+        for hit in pool {
+            let Some(&doc_index) = self.id_to_index.get(&hit.doc_id) else {
+                continue;
+            };
+            let document = &self.documents[doc_index];
+            let product_type = document
+                .attributes
+                .iter()
+                .find(|(key, _)| key == "product_type")
+                .and_then(|(_, value)| match value {
+                    document::AttributeValue::Text(text) => Some(text.as_str()),
+                    _ => None,
+                })
+                .unwrap_or("Other");
+            let primary_ok = intent.primary == ProductIntent::Unknown
+                || intent_accepts(
+                    intent.primary,
+                    product_type,
+                    &document.category,
+                    &document.title,
+                    &document.attributes,
+                );
+            let alternative_ok = intent.alternative_intents.iter().any(|candidate| {
+                intent_accepts(
+                    *candidate,
+                    product_type,
+                    &document.category,
+                    &document.title,
+                    &document.attributes,
+                )
+            });
+            if !primary_ok && !alternative_ok {
+                continue;
+            }
+            let price_ok = match intent.price_max {
+                Some(max) => document
+                    .attributes
+                    .iter()
+                    .find(|(key, _)| key == "price")
+                    .and_then(|(_, value)| match value {
+                        document::AttributeValue::Number { value, .. } => Some(*value <= max),
+                        _ => None,
+                    })
+                    .unwrap_or(false),
+                None => true,
+            };
+            let vendor = document
+                .attributes
+                .iter()
+                .find(|(key, _)| key == "vendor")
+                .and_then(|(_, value)| match value {
+                    document::AttributeValue::Text(text) => Some(fold_name(text)),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            let title_folded = fold_name(&document.title);
+            let excluded_ok = intent
+                .exclusions
+                .iter()
+                .all(|value| !title_folded.contains(value) && !vendor.contains(value));
+            if !price_ok || !excluded_ok {
+                continue;
+            }
+            let features = evidence_features(&intent, document);
+            let evidence: f32 = features
+                .as_slice()
+                .iter()
+                .zip(weight_values.iter())
+                .map(|(feature, weight)| feature * weight)
+                .sum();
+            let final_score = hit.score * 0.45 + evidence * 0.55;
+            if primary_ok {
+                primary_hits.push(Hit {
+                    doc_id: hit.doc_id,
+                    score: final_score,
+                });
+            } else {
+                // Альтернативные намерения не смешиваются с основной выдачей.
+                alternative_hits.push(Hit {
+                    doc_id: hit.doc_id,
+                    score: final_score * 0.5,
+                });
+            }
+        }
+        let mut ranked = if primary_hits.is_empty() {
+            alternative_hits
+        } else {
+            primary_hits
+        };
+        ranked.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| a.doc_id.cmp(&b.doc_id))
+        });
+        self.apply_group_diversity(ranked, k, max_per_group)
     }
 
     fn apply_group_diversity(&self, pool: Vec<Hit>, k: usize, max_per_group: usize) -> Vec<Hit> {
-        let id_to_index: HashMap<u64, usize> = self
-            .index
-            .doc_ids()
-            .iter()
-            .enumerate()
-            .map(|(index, id)| (*id, index))
-            .collect();
         let mut per_group: HashMap<String, usize> = HashMap::new();
         let mut result = Vec::with_capacity(k);
         for hit in pool {
-            let doc_index = id_to_index.get(&hit.doc_id).copied().unwrap_or(0);
+            let doc_index = self.id_to_index.get(&hit.doc_id).copied().unwrap_or(0);
             let document = &self.documents[doc_index];
             let group = document
                 .attributes
