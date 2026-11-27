@@ -1,0 +1,5 @@
+DATASET=softline-local MANIFEST_MATCH=true
+feed=<local-feed>
+import_ms=3073 build_ms=14258 load_attempt_ms=233
+offers=136040 vendors=1232 categories=9311 available=44601 zero_price=80269 groups=4413 params=861118
+documents=136040 index_bytes=48246733

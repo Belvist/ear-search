@@ -1,0 +1,25 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.16s
+     Running tests/query_intelligence.rs (target/debug/build/ear-search/9cce1f5329dcfc77/out/query_intelligence-9cce1f5329dcfc77)
+
+running 1 test
+test diverse_search_limits_group_repetition ... FAILED
+
+failures:
+
+---- diverse_search_limits_group_repetition stdout ----
+
+thread 'diverse_search_limits_group_repetition' (47063143) panicked at tests/query_intelligence.rs:406:5:
+assertion `left == right` failed
+  left: Some(4)
+ right: Some(2)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    diverse_search_limits_group_repetition
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `--test query_intelligence`
+EXIT=101

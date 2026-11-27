@@ -366,6 +366,74 @@ fn entity_short_designator_is_findable() {
 }
 
 #[test]
+fn diverse_search_limits_group_repetition() {
+    let path = scratch("diversity");
+    let mut documents = Vec::new();
+    for index in 0..10 {
+        let group = if index < 6 { "G1" } else { "G2" };
+        documents.push(Document {
+            id: index as u64 + 1,
+            title: "Сервер".to_string(),
+            sku: format!("SKU-{index}"),
+            description: String::new(),
+            category: "Серверы".to_string(),
+            attributes: vec![
+                number("price", 100.0, "RUB"),
+                (
+                    "group_id".to_string(),
+                    AttributeValue::Text(group.to_string()),
+                ),
+            ],
+        });
+    }
+    let engine = SearchEngine::open_or_build(&path, documents).unwrap();
+    let hits = engine.search_diverse("сервер", Context::default(), 4, 2);
+    assert_eq!(hits.len(), 4);
+    let mut groups = std::collections::HashMap::new();
+    for hit in &hits {
+        let document = &engine.documents()[hit.doc_id as usize - 1];
+        let group = document
+            .attributes
+            .iter()
+            .find(|(key, _)| key == "group_id")
+            .map(|(_, value)| match value {
+                AttributeValue::Text(text) => text.clone(),
+                _ => String::new(),
+            })
+            .unwrap();
+        *groups.entry(group).or_insert(0usize) += 1;
+    }
+    assert_eq!(groups.get("G1"), Some(&2));
+    assert_eq!(groups.get("G2"), Some(&2));
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn diversity_groups_offers_without_group_id_by_title_and_vendor() {
+    let path = scratch("diversity-nogroup");
+    let documents: Vec<Document> = (0..4)
+        .map(|index| Document {
+            id: index as u64 + 1,
+            title: "Сервер DEPO 3470S2A".to_string(),
+            sku: format!("3470S2A_{index}"),
+            description: String::new(),
+            category: "Rack-серверы".to_string(),
+            attributes: vec![
+                number("price", 100.0, "RUB"),
+                (
+                    "vendor".to_string(),
+                    AttributeValue::Text("DEPO".to_string()),
+                ),
+            ],
+        })
+        .collect();
+    let engine = SearchEngine::open_or_build(&path, documents).unwrap();
+    let hits = engine.search_diverse("сервер", Context::default(), 4, 1);
+    assert_eq!(hits.len(), 1, "identical offers must collapse: {hits:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
 fn interpretation_cost_affects_its_weight() {
     let cheap = QueryInterpretation {
         expr: QueryExpr::Term("сервер".to_string()),

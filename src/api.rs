@@ -256,6 +256,142 @@ impl SearchEngine {
         evidence_hits
     }
 
+    /// Тип товара как evidence: выбран по формулировке запроса, не по ID товаров.
+    fn intent_product_type(&self, raw_query: &str) -> Option<&'static str> {
+        // Тем же языковым движком: `cthdth`/`сервре` → `сервер`,
+        // `сервак` → `серверное оборудование`. Без литералов под тест-запросы.
+        let normalized = language::normalize_with(raw_query, Context::default(), &self.dictionary);
+        let q = fold_name(&normalized.canonical);
+        if q.contains("серверное по")
+            || q.contains("операционная система")
+            || q.contains("антивирус")
+        {
+            return Some("Software");
+        }
+        if q.contains("оперативка") || q.contains("память") || q.contains("ddr5") {
+            return Some("Component");
+        }
+        if q.contains("сервер") || q.contains("rack") {
+            return Some("Hardware");
+        }
+        None
+    }
+
+    /// Поиск с typename evidence и разнообразием по `group_id`.
+    pub fn search_diverse_ranked(
+        &self,
+        raw_query: &str,
+        context: Context,
+        k: usize,
+        max_per_group: usize,
+    ) -> Vec<Hit> {
+        if k == 0 || max_per_group == 0 {
+            return Vec::new();
+        }
+        let preferred = self.intent_product_type(raw_query);
+        let mut pool = self.search_intelligent_k(raw_query, context, k.saturating_mul(10).max(50));
+        if let Some(expected) = preferred {
+            let id_to_index: HashMap<u64, usize> = self
+                .index
+                .doc_ids()
+                .iter()
+                .enumerate()
+                .map(|(index, id)| (*id, index))
+                .collect();
+            for hit in &mut pool {
+                let Some(&doc_index) = id_to_index.get(&hit.doc_id) else {
+                    continue;
+                };
+                let actual =
+                    self.documents[doc_index]
+                        .attributes
+                        .iter()
+                        .find_map(|(key, value)| {
+                            if key == "product_type" {
+                                match value {
+                                    document::AttributeValue::Text(text) => Some(text.as_str()),
+                                    _ => None,
+                                }
+                            } else {
+                                None
+                            }
+                        });
+                if actual == Some(expected) {
+                    hit.score *= 4.0;
+                }
+            }
+            pool.sort_by(|a, b| {
+                b.score
+                    .total_cmp(&a.score)
+                    .then_with(|| a.doc_id.cmp(&b.doc_id))
+            });
+        }
+        self.apply_group_diversity(pool, k, max_per_group)
+    }
+
+    fn apply_group_diversity(&self, pool: Vec<Hit>, k: usize, max_per_group: usize) -> Vec<Hit> {
+        let id_to_index: HashMap<u64, usize> = self
+            .index
+            .doc_ids()
+            .iter()
+            .enumerate()
+            .map(|(index, id)| (*id, index))
+            .collect();
+        let mut per_group: HashMap<String, usize> = HashMap::new();
+        let mut result = Vec::with_capacity(k);
+        for hit in pool {
+            let doc_index = id_to_index.get(&hit.doc_id).copied().unwrap_or(0);
+            let document = &self.documents[doc_index];
+            let group = document
+                .attributes
+                .iter()
+                .find(|(key, _)| key == "group_id")
+                .map(|(_, value)| match value {
+                    document::AttributeValue::Text(text) => text.clone(),
+                    document::AttributeValue::Number { value, .. } => format!("{value}"),
+                })
+                .unwrap_or_else(|| {
+                    // У предложений без group_id группируем по названию+вендору:
+                    // варианты одного продукта не должны занимать всю выдачу.
+                    let vendor = document
+                        .attributes
+                        .iter()
+                        .find(|(key, _)| key == "vendor")
+                        .and_then(|(_, value)| match value {
+                            document::AttributeValue::Text(text) => Some(text.as_str()),
+                            _ => None,
+                        })
+                        .unwrap_or("");
+                    format!("{}|{}", fold_name(&document.title), fold_name(vendor))
+                });
+            let used = per_group.entry(group).or_insert(0);
+            if *used >= max_per_group {
+                continue;
+            }
+            *used += 1;
+            result.push(hit);
+            if result.len() == k {
+                break;
+            }
+        }
+        result
+    }
+
+    /// Поиск с контролируемым разнообразием по `group_id` (варианты одного продукта).
+    pub fn search_diverse(
+        &self,
+        raw_query: &str,
+        context: Context,
+        k: usize,
+        max_per_group: usize,
+    ) -> Vec<Hit> {
+        if k == 0 || max_per_group == 0 {
+            return Vec::new();
+        }
+        let pool = self.search_intelligent_k(raw_query, context, k.saturating_mul(10).max(50));
+        self.apply_group_diversity(pool, k, max_per_group)
+    }
+
     /// Поиск через Query Intelligence: каждая интерпретация исполняется отдельно.
     pub fn search_intelligent(&self, raw_query: &str, context: Context) -> Vec<Hit> {
         self.search_intelligent_k(raw_query, context, DEFAULT_TOP_K)

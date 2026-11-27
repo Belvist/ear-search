@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EAR Search — Softline каталог</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">EAR</span>
+        <span class="brand-text">Search <small>Softline каталог</small></span>
+      </div>
+      <form id="search-form" class="search-form" role="search">
+        <input id="q" type="search" name="q" autocomplete="off"
+               placeholder="Например: сервер DDR5 64ГБ" aria-label="Поиск по каталогу">
+        <button type="submit">Найти</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="meta" class="meta" aria-live="polite"></div>
+    <section id="results" class="grid" aria-label="Результаты поиска"></section>
+    <div id="empty" class="empty" hidden>
+      <div class="empty-icon">⌕</div>
+      <h2>Ничего не найдено</h2>
+      <p>Попробуйте другой запрос или проверьте написание.</p>
+    </div>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

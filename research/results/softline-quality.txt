@@ -1,0 +1,86 @@
+DATASET=softline-local MANIFEST_MATCH=true
+queries=16 top_k=4 max_per_group=1
+QUERY=сервер hits=4 latency_ms=9
+  id=438239 title=Rack-сервер DEPO Storm 3470S2A vendor=DEPO sku=3470S2A_1 price=1698756 type=Hardware score=8.2677
+  id=467607 title=Rack-сервер DEPO Storm 3470E2A vendor=DEPO sku=3470E2A_6 price=1143183 type=Hardware score=8.2677
+  id=467610 title=Rack-сервер DEPO Storm 3470Z1A vendor=DEPO sku=3470Z1A_4 price=4051169 type=Hardware score=8.2677
+  id=528223 title=Rack-сервер DEPO Storm 3470U1A vendor=DEPO sku=DEPO Storm 3470U1A price=1649850 type=Hardware score=8.2677
+  TYPES={"Hardware": 4}
+QUERY=сервак hits=4 latency_ms=8
+  id=55348 title=Базис-Центр Мебельщик, Первая лицензия vendor=Базис-Центр sku= price=price_missing type=Software score=2.2176
+  id=85835 title=Проводной роутер TP-LINK TL-R480T vendor=TP-LINK sku=TL-R480T+ price=6986 type=Network score=2.0541
+  id=233387 title=Проводной роутер MikroTik RB750GR3 vendor=MikroTik sku=RB750GR3 price=6510 type=Network score=2.0541
+  id=233388 title=Проводной роутер MikroTik RB960PGS vendor=MikroTik sku=RB960PGS price=9494 type=Network score=2.0541
+  TYPES={"Network": 3, "Software": 1}
+QUERY=сервре hits=4 latency_ms=5
+  id=438239 title=Rack-сервер DEPO Storm 3470S2A vendor=DEPO sku=3470S2A_1 price=1698756 type=Hardware score=6.8397
+  id=467607 title=Rack-сервер DEPO Storm 3470E2A vendor=DEPO sku=3470E2A_6 price=1143183 type=Hardware score=6.8397
+  id=467610 title=Rack-сервер DEPO Storm 3470Z1A vendor=DEPO sku=3470Z1A_4 price=4051169 type=Hardware score=6.8397
+  id=531626 title=Стойки серверные DEPO 42U 1901-64212-1P-2P-4М-V-R vendor=DEPO sku=1901-64212-1P-2P-4М-V-R price=27672 type=Component score=5.0603
+  TYPES={"Component": 1, "Hardware": 3}
+QUERY=cthdth hits=4 latency_ms=4
+  id=438239 title=Rack-сервер DEPO Storm 3470S2A vendor=DEPO sku=3470S2A_1 price=1698756 type=Hardware score=7.1194
+  id=467607 title=Rack-сервер DEPO Storm 3470E2A vendor=DEPO sku=3470E2A_6 price=1143183 type=Hardware score=7.1194
+  id=467610 title=Rack-сервер DEPO Storm 3470Z1A vendor=DEPO sku=3470Z1A_4 price=4051169 type=Hardware score=7.1194
+  id=528223 title=Rack-сервер DEPO Storm 3470U1A vendor=DEPO sku=DEPO Storm 3470U1A price=1649850 type=Hardware score=7.1194
+  TYPES={"Hardware": 4}
+QUERY=rack сервер hits=4 latency_ms=6
+  id=438239 title=Rack-сервер DEPO Storm 3470S2A vendor=DEPO sku=3470S2A_1 price=1698756 type=Hardware score=23.0720
+  id=467607 title=Rack-сервер DEPO Storm 3470E2A vendor=DEPO sku=3470E2A_6 price=1143183 type=Hardware score=23.0720
+  id=467610 title=Rack-сервер DEPO Storm 3470Z1A vendor=DEPO sku=3470Z1A_4 price=4051169 type=Hardware score=23.0720
+  id=528223 title=Rack-сервер DEPO Storm 3470U1A vendor=DEPO sku=DEPO Storm 3470U1A price=1649850 type=Hardware score=23.0720
+  TYPES={"Hardware": 4}
+QUERY=сервер ddr5 hits=3 latency_ms=5
+  id=482054 title=Rack-сервер SUPERMICRO SuperServer 621P-TRT vendor=SUPERMICRO sku=SYS-621P-TRT. price=1042203 type=Hardware score=2.7001
+  id=482071 title=Rack-сервер SUPERMICRO SuperServer 621P-TR vendor=SUPERMICRO sku=SYS-621P-TR. price=1021353 type=Hardware score=2.7001
+  id=542149 title=TerraMaster T9-500 Pro tower NAS 10C 1,7(4,7)Ghz/16Gb(64)/RAID0,1,10,5,6,JBOD,TRAID/up to 9 HS SATA(3,5' or 2,5')/2xM.2 vendor=TerraMaster sku=T9-500 Pro price=164876 type=Other score=0.1673
+  TYPES={"Hardware": 2, "Other": 1}
+QUERY=серверное по hits=4 latency_ms=30
+  id=211061 title=АйТиПроект ITProject RFID Server (лицензия на серверную RFID платформу, работает в рамках единой сети), vendor=АйТиПроект sku= price=price_missing type=Software score=8.1804
+  id=211063 title=АйТиПроект ITProject RFID Server Compact Edition (лицензия на серверную RFID платформу , работает в рамках единой vendor=АйТиПроект sku= price=price_missing type=Software score=7.9490
+  id=105038 title=AzulSystems Zulu Enterprise (лицензия на 3 года), до 150 серверов vendor=AzulSystems sku= price=price_missing type=Software score=6.9334
+  id=195138 title=Netqis (лицензирование при разовой оплате, бессрочное Серверное ПО), до 30 клиентских лицензий на устройства vendor=Netqis sku= price=5300 type=Software score=3.6213
+  TYPES={"Software": 4}
+QUERY=операционная система для сервера hits=2 latency_ms=9
+  id=419144 title=РОСА «ХРОМ» (операционная система, ОС для коммерческих организаций), лицензия сервер + 1 год расширенной поддержки vendor=РОСА sku=RL 00140-1Е-V price=10523 type=Software score=15.4984
+  id=455646 title=ООО «Айти-Юниверс» LayerPIE (неисключительная лицензия на программное обеспечение система управления LayerPIE для vendor=ООО «Айти-Юниверс» sku=L01-001 price=2700 type=Software score=6.8069
+  TYPES={"Software": 2}
+QUERY=оперативка hits=4 latency_ms=2
+  id=362172 title=Оперативная память Kingston ValueRAM  KVR32N22D8/16 vendor=Kingston sku=KVR32N22D8/16 price=22012 type=Component score=4.7987
+  id=468030 title=Оперативная память KINGSPEC DDR4  8GB, KS3200D4P13508G vendor=KINGSPEC sku=KS3200D4P13508G price=6850 type=Component score=4.6253
+  id=485008 title=Оперативная память Crucial Micron  CT32G56C46U5, RTL vendor=Crucial sku=CT32G56C46U5 price=65181 type=Component score=4.6253
+  id=541716 title=Оперативная память Foxline   auto_model, KS3200D4N12016G vendor=KINGSPEC sku=KS3200D4N12016G price=11998 type=Component score=4.6253
+  TYPES={"Component": 4}
+QUERY=память для сервера hits=4 latency_ms=8
+  id=362172 title=Оперативная память Kingston ValueRAM  KVR32N22D8/16 vendor=Kingston sku=KVR32N22D8/16 price=22012 type=Component score=21.1858
+  id=468030 title=Оперативная память KINGSPEC DDR4  8GB, KS3200D4P13508G vendor=KINGSPEC sku=KS3200D4P13508G price=6850 type=Component score=20.4200
+  id=485008 title=Оперативная память Crucial Micron  CT32G56C46U5, RTL vendor=Crucial sku=CT32G56C46U5 price=65181 type=Component score=20.4200
+  id=541716 title=Оперативная память Foxline   auto_model, KS3200D4N12016G vendor=KINGSPEC sku=KS3200D4N12016G price=11998 type=Component score=20.4200
+  TYPES={"Component": 4}
+QUERY=сервер не depo hits=4 latency_ms=8
+  id=482054 title=Rack-сервер SUPERMICRO SuperServer 621P-TRT vendor=SUPERMICRO sku=SYS-621P-TRT. price=1042203 type=Hardware score=7.7970
+  id=482071 title=Rack-сервер SUPERMICRO SuperServer 621P-TR vendor=SUPERMICRO sku=SYS-621P-TR. price=1021353 type=Hardware score=7.7970
+  id=499398 title=РЕД СОФТ РЕД ОС для образовательных организаций (конфигурация Сервер), Сертифицированная редакция. Конфигурация Сервер. vendor=РЕД СОФТ sku=REDOS-SRV-CER-SCH-UP0-0826 price=13500 type=Software score=2.1538
+  id=529948 title=ИнфТех ДатаПлат, Производство.Сервер (бессрочная лицензия на пакет программных компонентов Сервер тревог), без vendor=ИнфТех sku=00031-ДПП-СТ-БЛ price=3350000 type=Software score=2.1538
+  TYPES={"Hardware": 2, "Software": 2}
+QUERY=сервер до 300к hits=4 latency_ms=9
+  id=531626 title=Стойки серверные DEPO 42U 1901-64212-1P-2P-4М-V-R vendor=DEPO sku=1901-64212-1P-2P-4М-V-R price=27672 type=Component score=6.1404
+  id=285802 title=ITV Интеллект (лицензии), Шлюз данных cервера контроля vendor=ITV sku=INT-CSDG-PL price=31500 type=Software score=2.9220
+  id=499398 title=РЕД СОФТ РЕД ОС для образовательных организаций (конфигурация Сервер), Сертифицированная редакция. Конфигурация Сервер. vendor=РЕД СОФТ sku=REDOS-SRV-CER-SCH-UP0-0826 price=13500 type=Software score=2.1538
+  id=452171 title=Digt КриптоАРМ ГОСТ (лицензия), версия 2.5 на сервере vendor=Digt sku= price=65000 type=Software score=2.0621
+  TYPES={"Component": 1, "Software": 3}
+QUERY=сервер без подписки hits=4 latency_ms=7
+  id=438239 title=Rack-сервер DEPO Storm 3470S2A vendor=DEPO sku=3470S2A_1 price=1698756 type=Hardware score=8.2677
+  id=467607 title=Rack-сервер DEPO Storm 3470E2A vendor=DEPO sku=3470E2A_6 price=1143183 type=Hardware score=8.2677
+  id=467610 title=Rack-сервер DEPO Storm 3470Z1A vendor=DEPO sku=3470Z1A_4 price=4051169 type=Hardware score=8.2677
+  id=528223 title=Rack-сервер DEPO Storm 3470U1A vendor=DEPO sku=DEPO Storm 3470U1A price=1649850 type=Hardware score=8.2677
+  TYPES={"Hardware": 4}
+QUERY=SYS-621P-TRT hits=1 latency_ms=2
+  id=482054 title=Rack-сервер SUPERMICRO SuperServer 621P-TRT vendor=SUPERMICRO sku=SYS-621P-TRT. price=1042203 type=Hardware score=10.2807
+  TYPES={"Hardware": 1}
+QUERY=антивирус для бизнеса hits=2 latency_ms=23
+  id=532738 title=Доктор Веб Антивирус + Центр Управления лицензия на 2 года на 2 года 5 ПК vendor=Доктор Веб sku=LBP-AC-24M-5-A3 price=10998.9 type=Software score=4.9201
+  id=536399 title=Softline Universe (рабочее место ОС+офис+антивирус на 1 месяц), Пакет 10 рабочих мест vendor=Softline Universe sku=SLU-RM1-010-1M price=140401 type=Software score=4.9201
+  TYPES={"Software": 2}
+QUERY=замена vmware hits=0 latency_ms=4
+  TYPES={}
