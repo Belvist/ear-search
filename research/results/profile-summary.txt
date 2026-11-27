@@ -4,17 +4,38 @@ DATASET=synthetic NOT softline-feed. No src/, docs/ or AGENTS.md changes. No com
 
 PROFILE=RUN  (real macOS `sample`, symbolized, not an estimate)
 Raw sample: research/results/profile-sample.txt (131021 bytes, 846 lines)
-Raw run log: research/results/profile-run.log
+Raw run log of the sampled run: research/results/profile-run-sampled.log
 Example: examples/profile_block4.rs (std-only, fixed seed 12757658680621928743)
 
-EXACT COMMANDS
+EXACT COMMANDS (all run from /Users/earflow/Downloads/ear-search)
   cargo build --release --example profile_block4
   cargo run --release --example profile_block4 > research/results/profile-run.log 2>&1   # background
   # waited for PROFILE_READY in the log (pid=25045)
   sample 25045 10 -file research/results/profile-sample.txt
-  EAR_PROFILE_ALLOC=1 EAR_PROFILE_QUERIES=200000 cargo run --release --example profile_block4 \
-      > research/results/profile-alloc-run.log 2>&1                                     # background, separate pass
+  # the sampled background run was SIGKILLed by the harness timeout after the sample;
+  # its header-only log was preserved as research/results/profile-run-sampled.log
+  cp research/results/profile-run.log research/results/profile-run-sampled.log
+  EAR_PROFILE_QUERIES=10000 cargo run --release --example profile_block4 \
+      > research/results/profile-run.log 2>&1    # clean completed pass, exit 0
+  EAR_PROFILE_ALLOC=1 EAR_PROFILE_QUERIES=5000 cargo run --release --example profile_block4 \
+      > research/results/profile-alloc-run.log 2>&1                      # alloc pass, exit 0
   cargo fmt --check -- examples/profile_block4.rs   # clean
+
+RUN STATES (raw headers are in the logs)
+  Sampled run: N=100000, seed=12757658680621928743, planned queries=1000000,
+    generation_ms=155, build_ms=7121, pid=25045, sample at 2026-11-27 04:14:03 +0300.
+    It was killed (SIGKILL) by the tool timeout after the 10 s sample, so it has no
+    final query_wall line; the sample itself was taken fully inside the query loop.
+  Completed pass (no allocation counting): N=100000, queries=10000,
+    query_wall_ms=70787, qps=141.27, build_ms=1877, exit 0 -> process far exceeds 20 s.
+  Allocation pass (EAR_PROFILE_ALLOC=1): N=100000, queries=5000,
+    query_wall_ms=38907, qps=128.51, build_ms=1849, exit 0.
+    Raw: research/results/profile-alloc.txt:
+      alloc_calls=41044000, alloc_bytes=15558454000,
+      allocs_per_query=8208.80, bytes_per_query=3111690.80
+    Counters are snapshotted immediately before/after the query loop; reporting and
+    snapshot I/O are excluded. An earlier 10000-doc run by another actor produced a
+    different artifact; the file above is from the 100000-doc pass listed here.
 
 WORKLOAD ACTUALLY SAMPLED
   N=100000, top_k=20, threads=1, generation_ms=155, build_ms=7121 (includes snapshot I/O)
@@ -63,13 +84,29 @@ EVIDENCE / INTERPRETATION (no source changes made on this basis)
   - `evaluate_plan` appears with only 2.99% self time but is the parent of most hashing;
     because of LTO + codegen-units=1 a large share of its work is inlined into
     `search_intelligent_impl` (43.61% self), so self-time alone understates the evaluator.
-  - Lexer/language normalization and WAND/top-k execution are below the >=5-sample report
-    cutoff in this window (execution aggregate 0.93%); they are not the measured bottleneck.
+  - No distinct lexer/language symbol appears in the >=5 top-of-stack list; WAND/top-k
+    execution is 0.93% there. Neither is a measured hotspot in this window (LTO inlining
+    caveat above still applies).
   - Allocation counting ran in a SEPARATE process with EAR_PROFILE_ALLOC=1 so the CPU sample
     was not distorted by atomic counters. See research/results/profile-alloc.txt.
 
 CAVEATS
   - 10 s sample of a single-threaded 1M-query loop; percentages describe that window only.
+    The completed 10000-query pass and the alloc pass are separate runs; do not treat their
+    qps as a controlled comparison with each other or with research/results/block4-100k.txt
+    (the host was under additional concurrent load during those passes).
   - Query mix is fixed and synthetic; these numbers are not Softline-feed quality measurements.
   - Mangled Rust symbols are reported verbatim in the raw file; stage mapping uses the
     module path embedded in each symbol.
+  - LTO + codegen-units=1 folds callees into callers, so self-time of the API function
+    overstates "pure API" work and understates evaluator/compiler work; the raw call graph
+    is the evidence for which children were inlined under it.
+
+CLEANUP (global rule, 2026-11-27)
+  docker ps -a inventoried: only foreign containers (emigram-c2-iso-*, emigram-server-stage13-*,
+  imvera-*) — none created or touched by this task.
+  ps aux: no leftover profile_block4 / cargo processes.
+  Removed only my own stale build caches from the two SIGKILLed runs:
+    $TMPDIR/ear-search-profile-block4-100000-25045.idx
+    $TMPDIR/ear-search-profile-block4-100000-25333.idx
+  .local/: directory does not exist in this project; no stage-* directories touched.

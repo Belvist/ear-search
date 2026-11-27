@@ -1,5 +1,5 @@
-N=10000 seed=12757658680621928743 queries=26635
-alloc_calls=33101978
-alloc_bytes=8923609282
-allocs_per_query=1242.80
-bytes_per_query=335033.20
+N=100000 seed=12757658680621928743 queries=5000
+alloc_calls=41044000
+alloc_bytes=15558454000
+allocs_per_query=8208.80
+bytes_per_query=3111690.80

@@ -1,13 +1,15 @@
+    Finished `release` profile [optimized] target(s) in 0.03s
+     Running `target/release/examples/profile_block4`
 DATASET=synthetic NOT softline-feed
-N=10000 seed=12757658680621928743 queries=5000 top_k=20 threads=1 layer=in-process
-generation_ms=18 build_ms=559 build_includes_snapshot_io=true
+N=100000 seed=12757658680621928743 queries=5000 top_k=20 threads=1 layer=in-process
+generation_ms=67 build_ms=1849 build_includes_snapshot_io=true
 query_cases=5 query_wall_min_secs=25 query_cap=5000000 count_allocations=true
-PROFILE_READY pid=39564
-query_wall_ms=25002
-queries=26635
-qps=1065.30
+PROFILE_READY pid=60375
+query_wall_ms=38907
+queries=5000
+qps=128.51
 alloc_enabled=1
-alloc_calls=33101978
-alloc_bytes=8923609282
-allocs_per_query=1242.80
-bytes_per_query=335033.20
+alloc_calls=41044000
+alloc_bytes=15558454000
+allocs_per_query=8208.80
+bytes_per_query=3111690.80
