@@ -1,6 +1,6 @@
 Analysis of sampling profile_block4 (pid 25045) every 1 millisecond
 Process:         profile_block4 [25045]
-Path:            /Users/USER/Downloads/*/profile_block4
+Path:            <repo>/profile_block4
 Load Address:    0x10439c000
 Identifier:      profile_block4
 Version:         0
@@ -761,7 +761,7 @@ Sort by top of stack, same collapsed (when >= 5):
         xzm_malloc_zone_size  (in libsystem_malloc.dylib)        5
 
 Binary Images:
-       0x10439c000 -        0x10444e997 +profile_block4 (0) <C60A4697-4331-3C5A-B631-0B113433B497> /Users/*/Downloads/*/profile_block4
+       0x10439c000 -        0x10444e997 +profile_block4 (0) <C60A4697-4331-3C5A-B631-0B113433B497> <repo>/profile_block4
        0x18143c000 -        0x18148b657  libobjc.A.dylib (973.1) <1FF743DE-675D-30F9-82EC-A3B6801513D7> /usr/lib/libobjc.A.dylib
        0x18148c000 -        0x18149623f  libsharedcache.dylib (0) <F3B27777-C26C-3C75-9BEA-64D0386BDCD8> /usr/lib/libsharedcache.dylib
        0x181497000 -        0x1814bed23  libdyld.dylib (27104) <7ADDD814-2C61-3D07-B047-E6FDD97BA360> /usr/lib/system/libdyld.dylib
