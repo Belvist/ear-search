@@ -18,6 +18,11 @@ pub enum DaatMode {
 pub struct DaatStats {
     pub postings_visited: u64,
     pub scores_computed: u64,
+    pub ranges_total: u64,
+    pub ranges_skipped: u64,
+    pub postings_skipped: u64,
+    pub seek_comparisons: u64,
+    pub heap_updates: u64,
 }
 
 struct Cursor<'a> {
@@ -223,6 +228,170 @@ fn finish(top: TopKHeap) -> Vec<Hit> {
             score: item.score,
         })
         .collect()
+}
+
+/// Range-Bounded DAAT: пропускает целый диапазон internal doc_id, если
+/// безопасная суммарная верхняя оценка строго ниже текущего порога Top-K.
+#[allow(clippy::too_many_arguments)]
+pub fn search_bounded_with_stats(
+    index: &Index,
+    ranges: &crate::index::ranges::RangeIndex,
+    terms: &[String],
+    k: usize,
+    mode: DaatMode,
+    allowed: Option<&[u32]>,
+    excluded: Option<&[u32]>,
+    weight: f32,
+) -> (Vec<Hit>, DaatStats) {
+    // Невалидный/отрицательный вес делает upper bound неприменимым.
+    if k == 0 || !weight.is_finite() || weight <= 0.0 {
+        let (mut hits, stats) = search_daat_with_stats(index, terms, k, mode, allowed, excluded);
+        for hit in &mut hits {
+            hit.score *= weight;
+        }
+        return (hits, stats);
+    }
+    let mut seen = HashSet::new();
+    let unique_terms: Vec<String> = terms
+        .iter()
+        .filter(|term| seen.insert(fold_name(term)))
+        .map(|term| fold_name(term))
+        .collect();
+    if unique_terms.is_empty()
+        || (mode == DaatMode::And
+            && unique_terms
+                .iter()
+                .any(|term| index.hot_slice(term).is_none()))
+    {
+        return (Vec::new(), DaatStats::default());
+    }
+
+    // Селективные фильтры дешевле обработать candidate-driven без отсечения.
+    let total_len: usize = unique_terms
+        .iter()
+        .filter_map(|term| index.hot_slice(term))
+        .map(|(docs, _)| docs.len())
+        .sum();
+    if allowed.is_some_and(|list| list.len().saturating_mul(4) < total_len) {
+        let (mut hits, stats) = search_daat_with_stats(index, terms, k, mode, allowed, excluded);
+        for hit in &mut hits {
+            hit.score *= weight;
+        }
+        return (hits, stats);
+    }
+
+    let mut cursors: Vec<Cursor<'_>> = unique_terms
+        .iter()
+        .filter_map(|term| {
+            index
+                .hot_slice(term)
+                .map(|(doc_ids, contributions)| Cursor {
+                    doc_ids,
+                    contributions,
+                    position: 0,
+                })
+        })
+        .collect();
+    let passes = |doc: u32| -> bool {
+        if allowed.is_some_and(|list| list.binary_search(&doc).is_err()) {
+            return false;
+        }
+        !excluded.is_some_and(|list| list.binary_search(&doc).is_ok())
+    };
+    let mut stats = DaatStats {
+        ranges_total: ranges.range_count() as u64,
+        ..Default::default()
+    };
+    let mut top = TopKHeap::new(k);
+    let mut last_skipped = usize::MAX;
+
+    loop {
+        let focus = match mode {
+            DaatMode::And => cursors.iter().filter_map(Cursor::doc).max(),
+            DaatMode::Or => cursors.iter().filter_map(Cursor::doc).min(),
+        };
+        let Some(focus_doc) = focus else {
+            break;
+        };
+        let range = crate::index::ranges::range_of(focus_doc, ranges.size());
+        if top.len() == k && range != last_skipped {
+            // Сравнение идёт в невзвешенном пространстве: вес >0 применяется
+            // одинаково к оценке и порогу, поэтому неравенство сохраняется.
+            let bound = ranges.upper_bound(&unique_terms, range);
+            // Строгое неравенство: равные оценки и FP-погрешность не отсекаются.
+            if bound < top.worst_score().unwrap_or(f32::INFINITY) {
+                let end = ranges.range_end_doc(range);
+                let start = (range * ranges.size()) as u32;
+                for term in &unique_terms {
+                    if let Some((docs, _)) = index.hot_slice(term) {
+                        let lo = docs.partition_point(|&doc| doc < start);
+                        let hi = docs.partition_point(|&doc| doc < end);
+                        stats.postings_skipped += hi.saturating_sub(lo) as u64;
+                    }
+                }
+                for cursor in &mut cursors {
+                    cursor.seek(end);
+                    stats.seek_comparisons += 1;
+                }
+                stats.ranges_skipped += 1;
+                last_skipped = range;
+                continue;
+            }
+        }
+
+        match mode {
+            DaatMode::And => {
+                let pivot = focus_doc;
+                for cursor in &mut cursors {
+                    cursor.seek(pivot);
+                    stats.postings_visited += 1;
+                }
+                if cursors.iter().any(|cursor| cursor.doc().is_none()) {
+                    break;
+                }
+                if !cursors.iter().all(|cursor| cursor.doc() == Some(pivot)) {
+                    continue;
+                }
+                let score: f32 = cursors.iter().map(Cursor::score).sum();
+                for cursor in &mut cursors {
+                    cursor.advance();
+                }
+                if passes(pivot) {
+                    stats.scores_computed += 1;
+                    stats.heap_updates += 1;
+                    top.push(HeapItem {
+                        doc_index: pivot as usize,
+                        doc_id: index.doc_ids()[pivot as usize],
+                        score,
+                    });
+                }
+            }
+            DaatMode::Or => {
+                let mut score = 0.0f32;
+                for cursor in &mut cursors {
+                    stats.postings_visited += 1;
+                    if cursor.doc() == Some(focus_doc) {
+                        score += cursor.score();
+                        cursor.advance();
+                    }
+                }
+                if passes(focus_doc) {
+                    stats.scores_computed += 1;
+                    stats.heap_updates += 1;
+                    top.push(HeapItem {
+                        doc_index: focus_doc as usize,
+                        doc_id: index.doc_ids()[focus_doc as usize],
+                        score,
+                    });
+                }
+            }
+        }
+    }
+    let mut hits = finish(top);
+    for hit in &mut hits {
+        hit.score *= weight;
+    }
+    (hits, stats)
 }
 
 #[cfg(test)]

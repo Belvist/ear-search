@@ -15,6 +15,7 @@ use std::fmt;
 pub mod attribute;
 pub mod bm25f;
 pub mod numeric;
+pub mod ranges;
 pub mod reference;
 pub mod relation_doc;
 

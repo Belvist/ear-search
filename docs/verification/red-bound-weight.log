@@ -1,0 +1,25 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.24s
+     Running tests/bounded.rs (target/debug/build/ear-search/007150a0d56a0fed/out/bounded-007150a0d56a0fed)
+
+running 1 test
+test bounded_daat_respects_interpretation_weight ... FAILED
+
+failures:
+
+---- bounded_daat_respects_interpretation_weight stdout ----
+
+thread 'bounded_daat_respects_interpretation_weight' (46938450) panicked at tests/bounded.rs:131:5:
+assertion `left == right` failed: weight must scale bound and threshold equally
+  left: [Hit { doc_id: 1, score: 2.2547329e-5 }]
+ right: [Hit { doc_id: 1000, score: 3.1927706e-5 }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    bounded_daat_respects_interpretation_weight
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test bounded`
+EXIT=101

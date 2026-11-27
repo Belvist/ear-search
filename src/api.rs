@@ -6,11 +6,15 @@ use crate::compiler::ast::{
 };
 use crate::compiler::compile as compile_query;
 use crate::document::{self, documents_fingerprint, Document};
-use crate::execution::daat::{search_daat_with_stats, DaatMode, DaatStats};
+use crate::execution::daat::{
+    search_bounded_with_stats, search_daat_with_stats, DaatMode, DaatStats,
+};
 use crate::execution::eval::{ast_to_plan, evaluate_plan, ExecutionContext};
+use crate::execution::topk::{HeapItem, TopKHeap};
 use crate::execution::wand::search_wand_allowed;
 use crate::index::attribute::AttributeIndex;
 use crate::index::numeric::{CategoryIndex, NumericIndex, NumericRange};
+use crate::index::ranges::{range_size_from_env, RangeIndex};
 use crate::index::relation_doc::RelationDocIndex;
 use crate::index::{Hit, Index, IndexError};
 use crate::knowledge::entity::fold_name;
@@ -90,6 +94,7 @@ pub struct SearchEngine {
     knowledge: KnowledgeIndex,
     attribute_index: AttributeIndex,
     relation_doc_index: RelationDocIndex,
+    range_index: Option<RangeIndex>,
     price_index: NumericIndex,
     category_index: CategoryIndex,
 }
@@ -117,6 +122,11 @@ impl SearchEngine {
         let knowledge = KnowledgeIndex::from_documents(&documents);
         let attribute_index = AttributeIndex::build(&documents);
         let relation_doc_index = RelationDocIndex::build(&documents);
+        let range_index = if std::env::var("EAR_USE_BOUNDED").as_deref() == Ok("1") {
+            Some(RangeIndex::build(&index, range_size_from_env()))
+        } else {
+            None
+        };
         let price_index = NumericIndex::build(&documents, "price");
         let category_index = CategoryIndex::build(&documents);
         Ok(Self {
@@ -127,6 +137,7 @@ impl SearchEngine {
             knowledge,
             attribute_index,
             relation_doc_index,
+            range_index,
             price_index,
             category_index,
         })
@@ -347,21 +358,47 @@ impl SearchEngine {
                     FastMode::And => DaatMode::And,
                     FastMode::Or => DaatMode::Or,
                 };
-                let (hits, stats) = search_daat_with_stats(
-                    &self.index,
-                    &terms,
-                    k,
-                    daat_mode,
-                    allowed.as_deref(),
-                    excluded.as_deref(),
-                );
+                let (hits, stats) = if let Some(ranges) = &self.range_index {
+                    search_bounded_with_stats(
+                        &self.index,
+                        ranges,
+                        &terms,
+                        k,
+                        daat_mode,
+                        allowed.as_deref(),
+                        excluded.as_deref(),
+                        weight,
+                    )
+                } else {
+                    let (hits, stats) = search_daat_with_stats(
+                        &self.index,
+                        &terms,
+                        k,
+                        daat_mode,
+                        allowed.as_deref(),
+                        excluded.as_deref(),
+                    );
+                    (
+                        hits.into_iter()
+                            .map(|mut hit| {
+                                hit.score *= weight;
+                                hit
+                            })
+                            .collect(),
+                        stats,
+                    )
+                };
                 total_stats.postings_visited += stats.postings_visited;
                 total_stats.scores_computed += stats.scores_computed;
+                total_stats.ranges_total += stats.ranges_total;
+                total_stats.ranges_skipped += stats.ranges_skipped;
+                total_stats.postings_skipped += stats.postings_skipped;
+                total_stats.seek_comparisons += stats.seek_comparisons;
+                total_stats.heap_updates += stats.heap_updates;
                 for hit in hits {
-                    let score = hit.score * weight;
                     let entry = best.entry(hit.doc_id).or_insert(f32::NEG_INFINITY);
-                    if score > *entry {
-                        *entry = score;
+                    if hit.score > *entry {
+                        *entry = hit.score;
                     }
                 }
                 continue;
@@ -422,6 +459,11 @@ impl SearchEngine {
             );
             total_stats.postings_visited += stats.postings_visited;
             total_stats.scores_computed += stats.scores_computed;
+            total_stats.ranges_total += stats.ranges_total;
+            total_stats.ranges_skipped += stats.ranges_skipped;
+            total_stats.postings_skipped += stats.postings_skipped;
+            total_stats.seek_comparisons += stats.seek_comparisons;
+            total_stats.heap_updates += stats.heap_updates;
             for hit in hits {
                 let score = hit.score * weight;
                 let entry = best.entry(hit.doc_id).or_insert(f32::NEG_INFINITY);
@@ -433,10 +475,19 @@ impl SearchEngine {
             // только фильтру, должен остаться в выдаче с нулевой текстовой
             // оценкой. Ограничиваем число добавляемых ID, чтобы не обходить
             // каждый раз весь каталог.
-            if mode == DaatMode::Or && !is_excluded {
-                for doc_index in allowed.iter().take(k.saturating_mul(8)) {
-                    let doc_id = self.index.doc_ids()[*doc_index as usize];
-                    best.entry(doc_id).or_insert(0.0);
+            if mode == DaatMode::Or && !is_excluded && k > 0 {
+                // Нулевые оценки тоже участвуют в Top-K: Limited heap
+                // выбирает k минимальных doc_id без произвольного среза.
+                let mut zero_heap = TopKHeap::new(k);
+                for &doc_index in &allowed {
+                    zero_heap.push(HeapItem {
+                        doc_index: doc_index as usize,
+                        doc_id: self.index.doc_ids()[doc_index as usize],
+                        score: 0.0,
+                    });
+                }
+                for item in zero_heap.finish() {
+                    best.entry(item.doc_id).or_insert(0.0);
                 }
             }
         }

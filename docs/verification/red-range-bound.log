@@ -1,0 +1,25 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.84s
+     Running tests/bounded.rs (target/debug/build/ear-search/007150a0d56a0fed/out/bounded-007150a0d56a0fed)
+
+running 1 test
+test bounded_daat_matches_exact_on_ten_thousand_scenarios ... FAILED
+
+failures:
+
+---- bounded_daat_matches_exact_on_ten_thousand_scenarios stdout ----
+
+thread 'bounded_daat_matches_exact_on_ten_thousand_scenarios' (46813561) panicked at tests/bounded.rs:79:9:
+assertion `left == right` failed: iteration 1 mode=Or terms=["beta", "delta", "alpha"] k=3
+  left: [Hit { doc_id: 2, score: 0.4393543 }, Hit { doc_id: 5, score: 0.1852835 }, Hit { doc_id: 1, score: 0.16735284 }]
+ right: [Hit { doc_id: 14, score: 0.6951619 }, Hit { doc_id: 11, score: 0.67376786 }, Hit { doc_id: 8, score: 0.60411215 }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    bounded_daat_matches_exact_on_ten_thousand_scenarios
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test bounded`
+EXIT=101

@@ -56,6 +56,11 @@ impl TopKHeap {
         }
     }
 
+    /// Худшая оценка в куче — текущий порог отсечения.
+    pub fn worst_score(&self) -> Option<f32> {
+        self.heap.peek().map(|item| item.score)
+    }
+
     pub fn len(&self) -> usize {
         self.heap.len()
     }
