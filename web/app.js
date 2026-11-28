@@ -7,7 +7,11 @@ const DEBOUNCE_MS = 120;
 const MIN_QUERY = 2;
 const MAX_SUGGESTIONS = 5;
 
+const EMPTY_TEXT = 'Ничего не найдено. Попробуйте изменить запрос.';
+const EMPTY_AGENT_ALTERNATIVES = 'Точных совпадений нет — проверьте обоснованные альтернативы ниже.';
+
 const ui = {
+  shell: document.getElementById('shell'),
   form: document.getElementById('search-form'),
   input: document.getElementById('q'),
   clear: document.getElementById('clear-q'),
@@ -259,7 +263,7 @@ function card(hit, query) {
   appendHighlighted(title, hit.title || `Товар ${hit.doc_id}`, query);
   info.appendChild(title);
 
-  const priceText = hit.price || 'Цена уточняется';
+  const priceText = humanizePrice(hit.price);
   info.appendChild(el('div', 'product-price' + (hit.price ? '' : ' muted'), priceText));
   if (hit.availability && hit.availability !== 'false') {
     const available = hit.availability === true || hit.availability === 'true';
@@ -357,6 +361,7 @@ function render(data, query, partial) {
   ui.results.replaceChildren(fragment);
   state.hasResults = hits.length > 0;
   ui.empty.hidden = !query || hits.length > 0;
+  ui.empty.textContent = EMPTY_TEXT;
   ui.error.hidden = true;
 
   if (query && hits.length) {
@@ -536,7 +541,8 @@ function stepSummary(step) {
     for (const item of alternatives) {
       if (!item || !Array.isArray(item.reasons)) continue;
       for (const reason of item.reasons) {
-        if (reason) reasons.push(shortenStepText(reason, 22));
+        const caption = humanizeReason(reason);
+        if (caption) reasons.push(caption);
       }
     }
     const unique = [...new Set(reasons)].slice(0, 3);
@@ -568,11 +574,99 @@ function stepSummary(step) {
   return shortenStepText(stepPrefix(label, title, body), 130);
 }
 
+// Human formatting for agent data: no backend keys, currency codes or raw
+// unseparated numbers ever reach the screen.
+function formatAmount(value) {
+  const raw = String(value == null ? '' : value).trim().replace(/[\s\u00a0\u202f]/g, '');
+  const match = /^(\d+)(?:[.,](\d+))?$/.exec(raw);
+  if (!match) return '';
+  const whole = match[1].replace(/^0+(?=\d)/, '');
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return match[2] ? grouped + ',' + match[2] : grouped;
+}
+
+// Catalogue prices arrive as e.g. "1143183 RUR"; keep descriptive prices
+// ("Цена уточняется") untouched and format numeric amounts the same way.
+function humanizePrice(value) {
+  const text = String(value == null ? '' : value).trim();
+  if (!text) return 'Цена уточняется';
+  const match = text.match(/^([\d\s.,\u00a0\u202f]+)\s*(?:RUR|руб\.?|₽)?\s*[.!]?$/i);
+  if (!match) return text;
+  const amount = formatAmount(match[1]);
+  return amount ? amount + ' ₽' : text.replace(/\bRUR\b/gi, '').trim();
+}
+
+function humanizeReason(value) {
+  const text = cleanText(value, 120);
+  if (!text) return '';
+  const priced = text.match(/цена\s+([\d\s.,\u00a0\u202f]+)/i)
+    || text.match(/\bactual\s*=\s*([\d\s.,\u00a0\u202f]+)/i);
+  const amount = priced ? formatAmount(priced[1]) : '';
+
+  if (/price_exceeded|over[\s_-]?budget/i.test(text)) {
+    return amount ? `Цена ${amount} ₽ выше бюджета` : 'Цена выше бюджета';
+  }
+  if (/price_below_min|below[\s_-]?min/i.test(text)) {
+    return amount ? `Цена ${amount} ₽ ниже заданного минимума` : 'Цена ниже заданного минимума';
+  }
+  if (/manufacturer|vendor|бренд|производител/i.test(text)) return 'Другой производитель';
+  if (/configur|конфигурац/i.test(text)) return 'Другая конфигурация';
+  if (/memory[\s_-]?type|ddr\d/i.test(text)) return 'Другой тип памяти';
+  if (/memory[\s_-]?gb|объём памят|объем памят/i.test(text)) return 'Другой объём памяти';
+  if (/price_missing|цена.*(не указан|отсутств)/i.test(text)) return 'Цена не указана';
+  if (/exclusion|excluded|исключ/i.test(text)) return 'Не подходит по условиям запроса';
+  return 'Не подошло по условиям запроса';
+}
+
+function stepFoundCount(step) {
+  const info = parseStepDetail(step && step.detail);
+  if (info && Array.isArray(info.items)) return info.items.length;
+  const raw = typeof (step && step.detail) === 'string' ? step.detail : '';
+  const match = raw.match(/Найдено\s+(\d+)/i);
+  return match ? Number(match[1]) : -1;
+}
+
+// Only consecutive steps with the same title are merged; the best detail is
+// the one that actually found most items, never a synthesized summary.
+function groupSteps(steps) {
+  const groups = [];
+  for (const step of steps) {
+    const title = cleanText(step && step.title ? step.title : '', 60) || 'Этап';
+    const found = stepFoundCount(step);
+    const last = groups[groups.length - 1];
+    if (last && last.title === title) {
+      last.count += 1;
+      if (found > last.bestFound) {
+        last.best = step;
+        last.bestFound = found;
+      }
+    } else {
+      groups.push({ title, count: 1, best: step, bestFound: found });
+    }
+  }
+  return groups;
+}
+
+// Boilerplate that only restates the alternatives is reduced to one line;
+// a real model question (interrogative or with “?”) is kept verbatim.
+function clarificationText(value) {
+  const text = cleanText(value, 240);
+  if (!text) return '';
+  const genuineQuestion = /[?？]/.test(text)
+    || /\b(какой|какая|какие|какое|сколько|хотите|желаете|подскажите|подходит ли)\b/i.test(text);
+  if (genuineQuestion || !/альтернатив|alternativ/i.test(text)) return text;
+  const repeatsReason = /не удовлетворяют|не удовлетворяет|цена выше|превыш|ограничен|найденные товары|найденных товаров/i.test(text)
+    || /уточните бюджет|выберите альтернатив/i.test(text);
+  return repeatsReason ? 'Уточните бюджет или выберите альтернативу.' : text;
+}
+
 function renderAgent(data, query, partial) {
   // A response for an older query must never be presented as current.
   if (queryValue() !== query) return;
   const unavailable = !!(data && data.error === 'agent_unavailable');
   const products = data && Array.isArray(data.products) ? data.products : [];
+  const alternatives = data && Array.isArray(data.alternatives) ? data.alternatives : [];
+  let shownAlternatives = 0;
 
   // Products always use the same renderer and the same grid as /search.
   const grid = document.createDocumentFragment();
@@ -594,17 +688,20 @@ function renderAgent(data, query, partial) {
     const steps = data && Array.isArray(data.steps) ? data.steps : [];
     if (steps.length) {
       const list = el('ol', 'agent-plan');
-      for (const step of steps) {
+      for (const group of groupSteps(steps)) {
         const item = el('li', 'agent-step');
-        item.appendChild(el('span', 'agent-step-title', cleanText(step && step.title ? step.title : '', 60) || 'Этап'));
-        const detail = stepSummary(step);
+        const suffix = group.count > 1
+          ? ` · ${group.count} ${plural(group.count, 'попытка', 'попытки', 'попыток')}`
+          : '';
+        item.appendChild(el('span', 'agent-step-title', group.title + suffix));
+        const detail = stepSummary(group.best);
         if (detail) item.appendChild(el('span', 'agent-step-detail', detail));
         list.appendChild(item);
       }
       panel.appendChild(list);
     }
 
-    const clarification = cleanText(data && typeof data.clarification === 'string' ? data.clarification : '', 240);
+    const clarification = clarificationText(data && typeof data.clarification === 'string' ? data.clarification : '');
     if (clarification) {
       const box = el('div', 'agent-clarification');
       box.appendChild(el('span', 'agent-block-label', 'Уточнение'));
@@ -614,7 +711,6 @@ function renderAgent(data, query, partial) {
 
     // Alternatives are real catalogue cards, but never part of #results:
     // exact-match counts and state.hasResults only ever use `products`.
-    const alternatives = data && Array.isArray(data.alternatives) ? data.alternatives : [];
     const alternativeCards = [];
     for (const item of alternatives) {
       const hit = item && item.card && typeof item.card === 'object' ? item.card : item;
@@ -622,9 +718,10 @@ function renderAgent(data, query, partial) {
       const wrapper = el('div', 'agent-alternative');
       wrapper.appendChild(card(hit, query));
       const reasons = item && Array.isArray(item.reasons) ? item.reasons : [];
-      const captions = reasons.map((reason) => cleanText(reason, 60)).filter(Boolean).slice(0, 2);
+      const captions = [...new Set(reasons.map(humanizeReason).filter(Boolean))].slice(0, 2);
       if (captions.length) wrapper.appendChild(el('div', 'agent-alternative-reason', captions.join(' · ')));
       alternativeCards.push(wrapper);
+      shownAlternatives += 1;
     }
     if (alternativeCards.length) {
       const box = el('div', 'agent-alternatives');
@@ -651,6 +748,10 @@ function renderAgent(data, query, partial) {
     }
   }
 
+  ui.empty.textContent = !unavailable && products.length === 0 && shownAlternatives > 0
+    ? EMPTY_AGENT_ALTERNATIVES
+    : EMPTY_TEXT;
+
   // One atomic swap: no half-rendered agent panel is ever visible.
   if (panel.childNodes.length) {
     ui.agentPanel.replaceChildren(panel);
@@ -660,10 +761,12 @@ function renderAgent(data, query, partial) {
   }
 
   const noun = plural(products.length, 'товар', 'товара', 'товаров');
-  if (query && products.length) {
-    setMeta((unavailable ? '' : 'Агент: ') + `Найдено ${products.length} ${noun} по запросу «${query}»`);
+  if (unavailable && query) {
+    setMeta(products.length
+      ? `Найдено ${products.length} ${noun} по запросу «${query}»`
+      : `По запросу «${query}» ничего не найдено`);
   } else if (query) {
-    setMeta((unavailable ? '' : 'Агент: ') + `По запросу «${query}» ничего не найдено`);
+    setMeta(`Агент · точных совпадений: ${products.length} · альтернатив: ${alternatives.length}`);
   } else {
     setMeta(unavailable ? 'Результаты не загружены.' : 'Введите запрос для EAR Agent.');
   }
@@ -688,6 +791,7 @@ function setMode(mode) {
   state.mode = mode;
   const agent = mode === 'agent';
 
+  ui.shell.classList.toggle('agent-mode', agent);
   ui.modeSearch.classList.toggle('active', !agent);
   ui.modeAgent.classList.toggle('active', agent);
   ui.modeSearch.setAttribute('aria-pressed', agent ? 'false' : 'true');
@@ -868,7 +972,7 @@ function renderProduct(data) {
   hero.appendChild(media(product.picture, product.title, 'modal-hero-media'));
   const facts = el('div', 'modal-facts');
   const rows = [
-    ['Цена', product.price || 'Уточняется'],
+    ['Цена', product.price ? humanizePrice(product.price) : 'Уточняется'],
     ['Артикул', product.sku || '—'],
     ['Наличие', product.availability || '—'],
   ];
@@ -911,7 +1015,7 @@ function renderProduct(data) {
       mini.appendChild(picture);
       const body = el('div', 'product-info');
       body.appendChild(el('div', 'product-title', thing.title || `Товар ${thing.doc_id}`));
-      if (thing.price) body.appendChild(el('div', 'product-price', thing.price));
+      if (thing.price) body.appendChild(el('div', 'product-price', humanizePrice(thing.price)));
       mini.appendChild(body);
       grid.appendChild(mini);
     }

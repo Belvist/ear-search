@@ -46,6 +46,7 @@ button { color: inherit; }
 /* Search field ----------------------------------------------------------- */
 
 .search {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -56,6 +57,22 @@ button { color: inherit; }
   background: var(--surface);
   transition: background .15s ease;
 }
+
+/* The one central-panel accent detail: a hairline under the search row.
+   Agent mode keeps its accent budget for toggle, label and reason border. */
+.search::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 1px;
+  background: var(--accent);
+  opacity: .28;
+  pointer-events: none;
+}
+
+.shell.agent-mode .search::after { background: var(--surface-hover); opacity: .7; }
 
 .search:hover, .search:focus-within { background: var(--surface-hover); }
 
@@ -79,7 +96,8 @@ button { color: inherit; }
   outline: 0;
   background: transparent;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 15px;
+  font-weight: 500;
 }
 
 .search input::placeholder { color: var(--icon); }
@@ -299,14 +317,14 @@ button { color: inherit; }
 .agent-plan {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
   margin: 10px 0 0;
   padding: 0;
   list-style: none;
 }
 
 .agent-step { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 11px; }
-.agent-step-title { color: var(--ink); font-weight: 600; letter-spacing: .01em; }
+.agent-step-title { color: var(--ink); font-size: 12px; font-weight: 600; letter-spacing: .01em; }
 .agent-step-detail { min-width: 0; color: var(--secondary); letter-spacing: .005em; overflow-wrap: anywhere; }
 
 .agent-clarification {
@@ -327,8 +345,10 @@ button { color: inherit; }
 
 .agent-alternative-reason {
   margin-top: 6px;
+  padding-left: 8px;
+  border-left: 2px solid var(--surface);
   color: var(--secondary);
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -366,7 +386,7 @@ button { color: inherit; }
   font-size: 12px;
 }
 
-.loading { margin-top: 8px; color: var(--secondary); font-size: 11px; letter-spacing: .01em; }
+.loading { margin-top: 8px; color: var(--secondary); font-size: 11px; letter-spacing: .03em; text-align: center; }
 
 .empty {
   margin-top: 14px;
@@ -374,8 +394,8 @@ button { color: inherit; }
   border-radius: 18px;
   background: var(--surface);
   color: var(--secondary);
-  font-size: 12px;
-  letter-spacing: .005em;
+  font-size: 11px;
+  letter-spacing: .04em;
   text-align: center;
 }
 
@@ -409,11 +429,12 @@ button { color: inherit; }
   border: 0;
   border-radius: 30px;
   background: var(--surface);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .04);
   cursor: pointer;
-  transition: background .15s ease;
+  transition: background .13s ease, transform .13s ease, box-shadow .13s ease;
 }
 
-.product-image:hover { background: var(--surface-hover); }
+.product-image:hover { background: var(--surface-hover); transform: translateY(-1px); }
 
 .product-image img {
   display: block;
@@ -531,7 +552,7 @@ mark { padding: 0; background: transparent; color: inherit; font-weight: 600; }
 
 @media (max-width: 420px) {
   .product-price { font-size: 14px; }
-  .results-meta { font-size: 11px; }
+  .results-meta { font-size: 12px; }
   .mode-button { padding: 2px 7px; }
   .agent-usage { white-space: normal; }
 }
