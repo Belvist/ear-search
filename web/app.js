@@ -201,7 +201,12 @@ function card(hit, query) {
 
   const priceText = hit.price || 'Цена уточняется';
   info.appendChild(el('div', 'product-price' + (hit.price ? '' : ' muted'), priceText));
-  if (hit.availability) info.appendChild(el('div', 'product-availability', hit.availability));
+  if (hit.availability && hit.availability !== 'false') {
+    const available = hit.availability === true || hit.availability === 'true';
+    info.appendChild(
+      el('div', 'product-availability', available ? 'В наличии' : String(hit.availability))
+    );
+  }
   article.appendChild(info);
 
   const open = () => openProduct(hit.doc_id);
