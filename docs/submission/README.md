@@ -1,0 +1,32 @@
+# Материалы для конкурсной заявки
+
+Репозиторий: https://github.com/Belvist/ear-search
+Финальный коммит решения: `c1d373e0256503fd8dd1da5d56e83032bcb41aa6`
+
+## Расчёт стоимости эксплуатации
+
+Файл: `ear-search-operating-cost.xlsx` (4 листа: `Parameters`, `Calculation`,
+`Scenarios`, `Sources`). Все числа на листах `Calculation` и `Scenarios` —
+формулы, редактируемые параметры вынесены на `Parameters`.
+
+Публичная ссылка на скачивание без входа:
+https://raw.githubusercontent.com/Belvist/ear-search/main/docs/submission/ear-search-operating-cost.xlsx
+
+Официальный шаблон организатора недоступен без входа в личный кабинет, поэтому
+Подготовленные значения нужно перенести в него вручную. Источник тарифа: Selectel VDS
+8-16-160, https://selectel.ru/services/vds/ (цена 3 000 ₽/мес — ориентир,
+сервер не оплачен).
+
+## Публичное демо-подмножество каталога
+
+`examples/demo/catalog-demo.jsonl` — 218 реальных предложений Softline из 10
+категорий (серверы, память, ноутбуки, сеть, накопители, антивирусы, ПО, ИБП,
+процессоры, мониторы). Полный фид не публикуется и не коммитится.
+
+Запуск демо-стенда:
+
+```bash
+cargo run --release --example softline_server -- ./demo-index examples/demo/catalog-demo.jsonl
+```
+
+`/health` возвращает `{"ok":true,"documents":218}`.
