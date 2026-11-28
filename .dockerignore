@@ -1,0 +1,9 @@
+target/
+.git/
+.local/
+research/
+docs/verification/screenshots/
+*.idx
+*.earidx
+*.xml
+*.gz
