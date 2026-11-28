@@ -11,6 +11,7 @@
   --ink: #e5e5e5;
   --secondary: #999999;
   --icon: #777777;
+  --accent: #8496a3;
 }
 
 * { box-sizing: border-box; }
@@ -109,6 +110,32 @@ button { color: inherit; }
 .clear-q:hover { background: #4a4a4a; }
 .clear-q:hover svg { stroke: var(--ink); }
 
+/* Mode switch ------------------------------------------------------------ */
+
+.mode-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.mode-button {
+  padding: 2px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--secondary);
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+  transition: background .13s ease, color .13s ease;
+}
+
+.mode-button:hover { background: var(--surface-hover); color: var(--ink); }
+.mode-button.active { background: var(--surface); color: var(--ink); }
+.mode-button.active#mode-agent { color: var(--accent); }
+.mode-button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+
 /* Text suggestions: in normal flow, never over the product grid ---------- */
 
 .suggestions {
@@ -188,6 +215,7 @@ button { color: inherit; }
   color: var(--secondary);
   font-size: 12px;
   cursor: pointer;
+  transition: background .13s ease, color .13s ease;
 }
 
 .filters-toggle svg {
@@ -228,6 +256,7 @@ button { color: inherit; }
   color: var(--secondary);
   font-size: 12px;
   cursor: pointer;
+  transition: color .13s ease;
 }
 
 .link-button:hover { color: var(--ink); text-decoration: underline; }
@@ -261,6 +290,70 @@ button { color: inherit; }
 .alternative { color: var(--secondary); font-size: 11px; }
 .alternative b { color: var(--ink); font-weight: 500; }
 
+/* EAR Agent panel: same palette, compact type, no new visual language ----- */
+
+.agent-panel { min-width: 0; margin-top: 12px; }
+
+.agent-answer { margin: 0; color: var(--ink); font-size: 12px; overflow-wrap: anywhere; }
+
+.agent-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-step { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 11px; }
+.agent-step-title { color: var(--ink); font-weight: 600; letter-spacing: .01em; }
+.agent-step-detail { min-width: 0; color: var(--secondary); letter-spacing: .005em; overflow-wrap: anywhere; }
+
+.agent-clarification {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.agent-clarification-text { margin-top: 2px; overflow-wrap: anywhere; }
+.agent-block-label { color: var(--secondary); font-size: 11px; font-weight: 500; letter-spacing: .02em; }
+.agent-alternatives { margin-top: 12px; }
+.agent-alternatives .agent-block-label { color: var(--accent); }
+.agent-alternatives-grid { margin-top: 8px; }
+.agent-alternative { min-width: 0; }
+
+.agent-alternative-reason {
+  margin-top: 6px;
+  color: var(--secondary);
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.agent-usage {
+  margin-top: 10px;
+  overflow: hidden;
+  color: var(--secondary);
+  font-size: 11px;
+  letter-spacing: .01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-notice {
+  display: flex;
+  align-items: center;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+}
+
 .notice.error {
   display: flex;
   align-items: center;
@@ -273,7 +366,7 @@ button { color: inherit; }
   font-size: 12px;
 }
 
-.loading { margin-top: 8px; color: var(--secondary); font-size: 11px; }
+.loading { margin-top: 8px; color: var(--secondary); font-size: 11px; letter-spacing: .01em; }
 
 .empty {
   margin-top: 14px;
@@ -282,6 +375,7 @@ button { color: inherit; }
   background: var(--surface);
   color: var(--secondary);
   font-size: 12px;
+  letter-spacing: .005em;
   text-align: center;
 }
 
@@ -359,6 +453,7 @@ button { color: inherit; }
   text-align: left;
   overflow-wrap: anywhere;
   cursor: pointer;
+  transition: color .13s ease;
 }
 
 .product-title:hover { color: #fff; }
@@ -394,6 +489,7 @@ mark { padding: 0; background: transparent; color: inherit; font-weight: 600; }
   border-radius: 50%;
   background: var(--surface);
   cursor: pointer;
+  transition: background .13s ease;
 }
 
 .modal-close svg { width: 12px; height: 12px; fill: none; stroke: var(--secondary); stroke-width: 2; stroke-linecap: round; }
@@ -436,6 +532,8 @@ mark { padding: 0; background: transparent; color: inherit; font-weight: 600; }
 @media (max-width: 420px) {
   .product-price { font-size: 14px; }
   .results-meta { font-size: 11px; }
+  .mode-button { padding: 2px 7px; }
+  .agent-usage { white-space: normal; }
 }
 
 @media (prefers-reduced-motion: reduce) {

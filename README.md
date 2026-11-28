@@ -46,7 +46,7 @@ EAR_CATALOG=/path/to/Mindbox.yml.gz.xml EAR_UI_PORT=8080 \
   неопределёнными — честно зафиксировано.
 - HTTP API, 50 последовательных запросов: P50 55 мс, P95 71 мс, P99 127 мс
   (`research/results/http-api-latency.txt`).
-- 371 автоматический тест, `cargo fmt --check`, `cargo clippy --all-targets
+- 381 автоматический тест, `cargo fmt --check`, `cargo clippy --all-targets
   -- -D warnings`, `node --check web/app.js` — зелёные.
 
 ## Сравнение поисковых систем (экспертная выборка)

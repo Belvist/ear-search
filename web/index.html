@@ -26,6 +26,11 @@
       </button>
     </form>
 
+    <div class="mode-row" role="group" aria-label="Режим поиска">
+      <button id="mode-search" class="mode-button active" type="button" aria-pressed="true">Поиск</button>
+      <button id="mode-agent" class="mode-button" type="button" aria-pressed="false">EAR Agent</button>
+    </div>
+
     <div id="suggestions" class="suggestions" role="listbox" aria-label="Подсказки" hidden></div>
 
     <div class="controls">
@@ -74,6 +79,8 @@
         </label>
       </div>
     </div>
+
+    <section id="agent-panel" class="agent-panel" aria-label="EAR Agent" hidden></section>
 
     <div id="explanation" class="alternatives" hidden></div>
 

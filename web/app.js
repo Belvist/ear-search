@@ -32,6 +32,9 @@ const ui = {
   modal: document.getElementById('product-modal'),
   modalBody: document.getElementById('modal-body'),
   closeModal: document.getElementById('close-modal'),
+  modeSearch: document.getElementById('mode-search'),
+  modeAgent: document.getElementById('mode-agent'),
+  agentPanel: document.getElementById('agent-panel'),
 };
 
 const state = {
@@ -47,6 +50,8 @@ const state = {
   composing: false,
   hasResults: false,
   sessionId: sessionId(),
+  mode: 'search',
+  agentModel: '',
 };
 
 // ---------------------------------------------------------------- utility
@@ -56,6 +61,61 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined && text !== null) node.textContent = String(text);
   return node;
+}
+
+// Defensive text hygiene for the agent path: a backend update must never be
+// able to put a serialized payload on screen, even inside a prose sentence.
+function matchingBracket(text, start) {
+  const open = text[start];
+  const close = open === '{' ? '}' : ']';
+  let depth = 0;
+  let quoted = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quoted) {
+      if (escaped) { escaped = false; continue; }
+      if (ch === '\\') { escaped = true; continue; }
+      if (ch === '"') quoted = false;
+      continue;
+    }
+    if (ch === '"') { quoted = true; continue; }
+    if (ch === open) depth += 1;
+    else if (ch === close) {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function stripJsonBlocks(text) {
+  let out = '';
+  for (let i = 0; i < text.length;) {
+    const ch = text[i];
+    if (ch === '{' || ch === '[') {
+      const end = matchingBracket(text, i);
+      if (end > i) { i = end + 1; continue; }
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+const JSON_KEYS = 'tool|doc_id|items|title|detail|query|arguments|reasons|card|answer|violation|'
+  + 'satisfies|total|priced|requested|quantity|key|value|price|vendor|sku|availability|error|'
+  + 'steps|products|alternatives|clarification|usage|model|exact|diff|kind|reason|'
+  + 'prompt_tokens|completion_tokens|cost_usd|calls';
+
+function cleanText(value, max) {
+  let text = stripJsonBlocks(String(value == null ? '' : value));
+  text = text.replace(/"[A-Za-z_][\w-]*"\s*:\s*("[^"]*"|-?[\d.eE]+|true|false|null)/gi, ' ');
+  text = text.replace(new RegExp('["\']?(' + JSON_KEYS + ')["\']?\\s*[:,]\\s*', 'gi'), ' ');
+  text = text.replace(/\s+([,.;:])\s*/g, '$1 ').replace(/\s{2,}/g, ' ').trim();
+  // A serialized fragment that survived the passes is dropped, not displayed.
+  if (/\{\s*"|"\s*:\s*"/.test(text)) text = '';
+  return max && text.length > max ? text.slice(0, max - 1) + '…' : text;
 }
 
 function svgIcon(kind, className) {
@@ -124,7 +184,7 @@ function setMeta(text) {
 }
 
 function showError(message) {
-  ui.errorText.textContent = 'Не удалось выполнить запрос: ' + message;
+  ui.errorText.textContent = 'Не удалось выполнить запрос: ' + cleanText(message, 160);
   ui.error.hidden = false;
   ui.loading.hidden = true;
 }
@@ -317,30 +377,51 @@ async function fetchJson(url, signal) {
   return response.json();
 }
 
+async function postJson(url, body, signal) {
+  const response = await fetch(url, {
+    method: 'POST',
+    signal,
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error('HTTP ' + response.status);
+  return response.json();
+}
+
 async function performSearch(partial) {
   const query = queryValue();
+  const mode = state.mode;
   const generation = ++state.generation;
   if (state.controller) state.controller.abort();
   const controller = new AbortController();
   state.controller = controller;
 
   ui.loading.hidden = !query;
-  if (query) setMeta('Ищем…');
+  if (query) setMeta(mode === 'agent' ? 'Агент ищет…' : 'Ищем…');
 
   try {
-    const params = searchParams(partial, query);
-    const data = await fetchJson('/search?' + params.toString(), controller.signal);
-    if (generation !== state.generation || queryValue() !== query) return;
-    render(data, query, partial);
+    let data;
+    if (mode === 'agent') {
+      data = await postJson('/agent', { query, session_id: state.sessionId }, controller.signal);
+    } else {
+      const params = searchParams(partial, query);
+      data = await fetchJson('/search?' + params.toString(), controller.signal);
+    }
+    // A response is current only if neither the query, the mode nor a newer
+    // request has superseded the one that produced it.
+    if (generation !== state.generation || queryValue() !== query || state.mode !== mode) return;
+    if (mode === 'agent') renderAgent(data, query, partial);
+    else render(data, query, partial);
   } catch (error) {
     // Aborted requests are a normal consequence of typing, not an error.
     if (error && error.name === 'AbortError') return;
-    if (generation !== state.generation) return;
+    if (generation !== state.generation || state.mode !== mode) return;
     // Never leave an older answer on screen under the failed query.
     ui.results.replaceChildren();
     state.hasResults = false;
     ui.empty.hidden = true;
     renderExplanation(null);
+    clearAgentUI();
     setMeta('Результаты не загружены.');
     showError(error && error.message ? error.message : String(error));
   } finally {
@@ -354,6 +435,290 @@ async function performSearch(partial) {
 function scheduleSearch(partial) {
   clearTimeout(state.searchTimer);
   state.searchTimer = setTimeout(() => performSearch(partial), DEBOUNCE_MS);
+}
+
+// ---------------------------------------------------------------- EAR Agent
+
+function clearAgentUI() {
+  ui.agentPanel.replaceChildren();
+  ui.agentPanel.hidden = true;
+}
+
+const STEP_TOOL_LABELS = {
+  search_products: 'Поиск товаров',
+  get_product: 'Карточка товара',
+  validate_constraints: 'Проверка ограничений',
+  find_alternatives: 'Альтернативы',
+  compare_products: 'Сравнение',
+  calculate_total: 'Итого',
+  get_recommendations: 'Рекомендации',
+};
+
+function shortenStepText(value, max) {
+  return cleanText(value, max);
+}
+
+function parseStepDetail(detail) {
+  if (detail && typeof detail === 'object') return detail;
+  const text = detail == null ? '' : String(detail);
+  try {
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function stepLabel(info, title) {
+  const tool = info && typeof info.tool === 'string' ? info.tool : '';
+  if (STEP_TOOL_LABELS[tool]) return STEP_TOOL_LABELS[tool];
+  const name = String(title || '').trim();
+  for (const label of Object.values(STEP_TOOL_LABELS)) {
+    if (name === label) return label;
+  }
+  return '';
+}
+
+function stepPrefix(label, title, body) {
+  if (!body) return '';
+  // The backend already puts the label in step.title; do not print it twice.
+  if (label && String(title || '').trim() !== label) return label + ' — ' + body;
+  return body;
+}
+
+function stepAttribute(attributes, pattern) {
+  if (!Array.isArray(attributes)) return '';
+  for (const attribute of attributes) {
+    if (attribute && typeof attribute.key === 'string' && pattern.test(attribute.key) && attribute.value) {
+      return shortenStepText(attribute.value, 24);
+    }
+  }
+  return '';
+}
+
+function stepSummary(step) {
+  const detail = step && step.detail != null ? step.detail : '';
+  const raw = typeof detail === 'string' ? detail : '';
+  const title = cleanText(step && step.title ? step.title : '', 60);
+  const info = parseStepDetail(detail);
+  const label = stepLabel(info, title);
+  const fallback = (label || 'Инструмент') + ' — JSON stdout omitted';
+  if (!info) {
+    if (!raw && !detail) return '';
+    if (typeof detail === 'object' || raw.trim().startsWith('{') || raw.includes('"tool"')) return fallback;
+    return shortenStepText(raw, 90);
+  }
+
+  const tool = typeof info.tool === 'string' ? info.tool : '';
+  let body = '';
+  if (tool === 'search_products') {
+    const items = Array.isArray(info.items) ? info.items : [];
+    body = `Найдено ${items.length} ${plural(items.length, 'товар', 'товара', 'товаров')}`;
+    const names = items.slice(0, 2)
+      .map((item) => item && item.title ? shortenStepText(item.title, 50) : '')
+      .filter(Boolean);
+    if (names.length) body += ': ' + names.join(', ');
+  } else if (tool === 'get_product') {
+    const name = info.title ? shortenStepText(info.title, 52) : '';
+    const price = stepAttribute(info.attributes, /цен|price/i);
+    const memory = stepAttribute(info.attributes, /памят|memor|ddr/i);
+    body = [name, price, memory].filter(Boolean).join(' · ');
+  } else if (tool === 'validate_constraints') {
+    if (info.satisfies === true || info.satisfies === 'true') {
+      body = 'Цена/характеристики: выполнено';
+    } else if (info.violation && info.violation !== 'none') {
+      body = 'нарушение: ' + shortenStepText(info.violation, 48);
+    }
+  } else if (tool === 'find_alternatives') {
+    const alternatives = Array.isArray(info.alternatives) ? info.alternatives : [];
+    body = `${alternatives.length} ${plural(alternatives.length, 'альтернатива', 'альтернативы', 'альтернатив')}`;
+    const reasons = [];
+    for (const item of alternatives) {
+      if (!item || !Array.isArray(item.reasons)) continue;
+      for (const reason of item.reasons) {
+        if (reason) reasons.push(shortenStepText(reason, 22));
+      }
+    }
+    const unique = [...new Set(reasons)].slice(0, 3);
+    if (unique.length) body += ': ' + unique.join(', ');
+  } else if (tool === 'compare_products') {
+    const items = Array.isArray(info.items) ? info.items : [];
+    const diff = Array.isArray(info.diff) ? info.diff : [];
+    body = `${items.length} ${plural(items.length, 'товар', 'товара', 'товаров')} · отличий: ${diff.length}`;
+  } else if (tool === 'calculate_total') {
+    if (info.total !== undefined && info.total !== null && info.total !== '') {
+      body = String(info.total);
+      if (info.priced !== undefined && info.requested !== undefined) {
+        body += ` (${info.priced}/${info.requested} с ценой)`;
+      }
+      if (info.quantity !== undefined && info.quantity !== 1) body += ` ×${info.quantity}`;
+    }
+  } else if (tool === 'get_recommendations') {
+    const items = Array.isArray(info.items) ? info.items : [];
+    body = `${items.length} ${plural(items.length, 'рекомендация', 'рекомендации', 'рекомендаций')}`;
+    const kinds = [];
+    for (const item of items) {
+      if (item && item.kind) kinds.push(shortenStepText(item.kind, 20));
+    }
+    const unique = [...new Set(kinds)].slice(0, 3);
+    if (unique.length) body += ': ' + unique.join(', ');
+  }
+
+  if (!body) return fallback;
+  return shortenStepText(stepPrefix(label, title, body), 130);
+}
+
+function renderAgent(data, query, partial) {
+  // A response for an older query must never be presented as current.
+  if (queryValue() !== query) return;
+  const unavailable = !!(data && data.error === 'agent_unavailable');
+  const products = data && Array.isArray(data.products) ? data.products : [];
+
+  // Products always use the same renderer and the same grid as /search.
+  const grid = document.createDocumentFragment();
+  for (const hit of products) grid.appendChild(card(hit, query));
+  ui.results.replaceChildren(grid);
+  state.hasResults = products.length > 0;
+  ui.empty.hidden = !query || products.length > 0;
+  ui.error.hidden = true;
+  renderExplanation(null);
+
+  const panel = document.createDocumentFragment();
+  if (unavailable) {
+    // Fallback products come from the API: behave like normal search.
+    panel.appendChild(el('div', 'agent-notice', 'Агент недоступен — показаны результаты обычного поиска.'));
+  } else {
+    const answer = cleanText(data && typeof data.answer === 'string' ? data.answer : '', 500);
+    if (answer) panel.appendChild(el('p', 'agent-answer', answer));
+
+    const steps = data && Array.isArray(data.steps) ? data.steps : [];
+    if (steps.length) {
+      const list = el('ol', 'agent-plan');
+      for (const step of steps) {
+        const item = el('li', 'agent-step');
+        item.appendChild(el('span', 'agent-step-title', cleanText(step && step.title ? step.title : '', 60) || 'Этап'));
+        const detail = stepSummary(step);
+        if (detail) item.appendChild(el('span', 'agent-step-detail', detail));
+        list.appendChild(item);
+      }
+      panel.appendChild(list);
+    }
+
+    const clarification = cleanText(data && typeof data.clarification === 'string' ? data.clarification : '', 240);
+    if (clarification) {
+      const box = el('div', 'agent-clarification');
+      box.appendChild(el('span', 'agent-block-label', 'Уточнение'));
+      box.appendChild(el('div', 'agent-clarification-text', clarification));
+      panel.appendChild(box);
+    }
+
+    // Alternatives are real catalogue cards, but never part of #results:
+    // exact-match counts and state.hasResults only ever use `products`.
+    const alternatives = data && Array.isArray(data.alternatives) ? data.alternatives : [];
+    const alternativeCards = [];
+    for (const item of alternatives) {
+      const hit = item && item.card && typeof item.card === 'object' ? item.card : item;
+      if (!hit || typeof hit !== 'object' || (!hit.doc_id && !hit.title)) continue;
+      const wrapper = el('div', 'agent-alternative');
+      wrapper.appendChild(card(hit, query));
+      const reasons = item && Array.isArray(item.reasons) ? item.reasons : [];
+      const captions = reasons.map((reason) => cleanText(reason, 60)).filter(Boolean).slice(0, 2);
+      if (captions.length) wrapper.appendChild(el('div', 'agent-alternative-reason', captions.join(' · ')));
+      alternativeCards.push(wrapper);
+    }
+    if (alternativeCards.length) {
+      const box = el('div', 'agent-alternatives');
+      box.appendChild(el('div', 'agent-block-label', 'Альтернативы'));
+      const grid = el('div', 'grid agent-alternatives-grid');
+      for (const wrapper of alternativeCards) grid.appendChild(wrapper);
+      box.appendChild(grid);
+      panel.appendChild(box);
+    }
+
+    const usage = data && data.usage && typeof data.usage === 'object' ? data.usage : null;
+    if (usage) {
+      const parts = [];
+      if (usage.calls !== undefined) parts.push('Вызовов: ' + usage.calls);
+      if (usage.prompt_tokens !== undefined || usage.completion_tokens !== undefined) {
+        parts.push('Токены: ' + (usage.prompt_tokens === undefined ? '—' : usage.prompt_tokens)
+          + '/' + (usage.completion_tokens === undefined ? '—' : usage.completion_tokens));
+      }
+      if (usage.cost_usd !== undefined) parts.push('$' + usage.cost_usd);
+      const line = el('div', 'agent-usage');
+      if (parts.length) line.appendChild(document.createTextNode(cleanText(parts.join(' · '), 160) + ' · '));
+      line.appendChild(el('span', 'agent-model', cleanText(usage.model || state.agentModel || '—', 60)));
+      panel.appendChild(line);
+    }
+  }
+
+  // One atomic swap: no half-rendered agent panel is ever visible.
+  if (panel.childNodes.length) {
+    ui.agentPanel.replaceChildren(panel);
+    ui.agentPanel.hidden = false;
+  } else {
+    clearAgentUI();
+  }
+
+  const noun = plural(products.length, 'товар', 'товара', 'товаров');
+  if (query && products.length) {
+    setMeta((unavailable ? '' : 'Агент: ') + `Найдено ${products.length} ${noun} по запросу «${query}»`);
+  } else if (query) {
+    setMeta((unavailable ? '' : 'Агент: ') + `По запросу «${query}» ничего не найдено`);
+  } else {
+    setMeta(unavailable ? 'Результаты не загружены.' : 'Введите запрос для EAR Agent.');
+  }
+
+  if (data && data.facets) populateFacets(data.facets);
+  if (!partial) syncUrl(query);
+}
+
+async function loadAgentStatus() {
+  try {
+    const data = await fetchJson('/agent/status');
+    if (data && typeof data.model === 'string' && data.model) state.agentModel = data.model;
+  } catch (_) {
+    // The model name is optional decoration; the agent response still works.
+  }
+  const node = ui.agentPanel.querySelector('.agent-model');
+  if (node && state.agentModel) node.textContent = state.agentModel;
+}
+
+function setMode(mode) {
+  if (state.mode === mode) return;
+  state.mode = mode;
+  const agent = mode === 'agent';
+
+  ui.modeSearch.classList.toggle('active', !agent);
+  ui.modeAgent.classList.toggle('active', agent);
+  ui.modeSearch.setAttribute('aria-pressed', agent ? 'false' : 'true');
+  ui.modeAgent.setAttribute('aria-pressed', agent ? 'true' : 'false');
+
+  // Mode change supersedes every pending request and timer.
+  clearTimeout(state.searchTimer);
+  clearTimeout(state.suggestTimer);
+  clearTimeout(state.filterTimer);
+  ++state.generation;
+  if (state.controller) {
+    state.controller.abort();
+    state.controller = null;
+  }
+  hideSuggestions();
+
+  ui.loading.hidden = true;
+  ui.error.hidden = true;
+  ui.results.replaceChildren();
+  state.hasResults = false;
+  ui.empty.hidden = true;
+  renderExplanation(null);
+  clearAgentUI();
+
+  if (agent) {
+    loadAgentStatus();
+    setMeta('Введите запрос для EAR Agent.');
+    if (queryValue().length >= MIN_QUERY) performSearch(false);
+  } else {
+    performSearch(false);
+  }
 }
 
 // -------------------------------------------------------------- suggestions
@@ -477,7 +842,10 @@ function onQueryChanged() {
   ui.empty.hidden = true;
   ui.error.hidden = true;
   renderExplanation(null);
-  setMeta(query ? `Введите ещё ${MIN_QUERY - query.length} символа для поиска.` : 'Введите запрос, чтобы увидеть товары из каталога.');
+  clearAgentUI();
+  setMeta(query ? `Введите ещё ${MIN_QUERY - query.length} символа для поиска.` : (state.mode === 'agent'
+    ? 'Введите запрос для EAR Agent.'
+    : 'Введите запрос, чтобы увидеть товары из каталога.'));
 }
 
 // -------------------------------------------------------------- product view
@@ -639,9 +1007,13 @@ ui.clear.addEventListener('click', () => {
   ui.empty.hidden = true;
   ui.error.hidden = true;
   renderExplanation(null);
-  setMeta('Введите запрос, чтобы увидеть товары из каталога.');
+  clearAgentUI();
+  setMeta(state.mode === 'agent' ? 'Введите запрос для EAR Agent.' : 'Введите запрос, чтобы увидеть товары из каталога.');
   ui.input.focus();
 });
+
+ui.modeSearch.addEventListener('click', () => setMode('search'));
+ui.modeAgent.addEventListener('click', () => setMode('agent'));
 
 ui.retry.addEventListener('click', () => {
   ui.error.hidden = true;

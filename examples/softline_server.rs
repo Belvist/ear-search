@@ -23,6 +23,12 @@
 #[path = "../adapters/softline/mod.rs"]
 mod softline;
 
+// Агент подключается через #[path], как и адаптер фида: ядро не меняется и не
+// требует правки src/lib.rs до центральной интеграции владельца.
+#[path = "../src/agent/mod.rs"]
+mod agent;
+
+use ear_search::analytics::dashboard::{build as build_dashboard, DashboardData};
 use ear_search::analytics::{AnalyticsStore, Metrics, SearchEvent};
 use ear_search::api::SearchEngine;
 use ear_search::compiler::ast::Constraint;
@@ -43,6 +49,8 @@ use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use agent::{AgentConfig, AgentRuntime, CurlTransport};
 
 const USAGE: &str = "usage: softline_server <snapshot_dir> [feed_path]\nenv: EAR_UI_PORT=8080, EAR_CATALOG=/path/to/feed.xml (or catalog.jsonl)";
 
@@ -1133,6 +1141,17 @@ fn event_json(event: &SearchEvent) -> String {
     out
 }
 
+/// Дашборд строится из всех событий приложения; `dashboard::build` сам
+/// отделяет partial-ввод и не превращает отсутствие данных в нули-данные.
+fn dashboard_from_app(app: &App) -> DashboardData {
+    let events = app.events.lock().unwrap_or_else(|error| error.into_inner());
+    let mut store = AnalyticsStore::new();
+    for event in events.iter() {
+        store.record(event.clone());
+    }
+    build_dashboard(&store)
+}
+
 fn analytics_json(app: &App) -> String {
     let events = app
         .events
@@ -1141,6 +1160,7 @@ fn analytics_json(app: &App) -> String {
         .clone();
     let completed = completed_events(app);
     let metrics: Metrics = Metrics::from_events(&completed);
+    let dashboard = dashboard_from_app(app);
     let mut store = AnalyticsStore::new();
     for event in &completed {
         store.record(event.clone());
@@ -1158,6 +1178,7 @@ fn analytics_json(app: &App) -> String {
         ("product_view_rate", metrics.product_view_rate),
         ("cart_rate", metrics.cart_rate),
         ("avg_latency_ms", metrics.avg_latency_ms),
+        ("p50_latency_ms", dashboard.p50_ms),
         ("p95_latency_ms", metrics.p95_latency_ms),
     ] {
         out.push(',');
@@ -1187,7 +1208,9 @@ fn analytics_json(app: &App) -> String {
         }
         out.push_str(&event_json(event));
     }
-    out.push_str("],\"note\":");
+    out.push_str("],\"dashboard\":");
+    out.push_str(&dashboard.to_json());
+    out.push_str(",\"note\":");
     push_json_string(
         &mut out,
         "Metrics count completed searches only; partial keystroke events are logged with intent=partial and excluded.",
@@ -1218,68 +1241,117 @@ fn analytics_html(app: &App) -> String {
         .unwrap_or_else(|error| error.into_inner())
         .clone();
     let completed = completed_events(app);
-    let metrics: Metrics = Metrics::from_events(&completed);
-    let mut store = AnalyticsStore::new();
-    for event in &completed {
-        store.record(event.clone());
-    }
-    let rows = [
-        ("Завершённых поисков", metrics.searches.to_string()),
-        (
-            "Доля пустых выдач",
-            format!("{:.1}%", metrics.zero_results_rate * 100.0),
-        ),
-        ("CTR выдачи", format!("{:.1}%", metrics.search_ctr * 100.0)),
-        (
-            "Повторные запросы",
-            format!("{:.1}%", metrics.reformulation_rate * 100.0),
-        ),
-        (
-            "Просмотр карточки",
-            format!("{:.1}%", metrics.product_view_rate * 100.0),
-        ),
-        (
-            "Средняя задержка",
-            format!("{:.1} мс", metrics.avg_latency_ms),
-        ),
-        ("P95 задержки", format!("{:.1} мс", metrics.p95_latency_ms)),
-        (
-            "Частичных запросов (не в метриках)",
-            (events.len() - completed.len()).to_string(),
-        ),
-    ];
+    let dashboard = dashboard_from_app(app);
+    let product_views = completed.iter().filter(|event| event.product_view).count();
+    let reformulations = completed.iter().filter(|event| event.repeated).count();
+    let zero_results: usize = dashboard
+        .zero_result_queries
+        .iter()
+        .map(|(_, count)| *count)
+        .sum();
+    let unmet_total: usize = dashboard.unmet_demand.iter().map(|(_, count)| *count).sum();
+
     let mut out = String::from(
         "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-         <title>EAR Search — аналитика</title><style>\
-         body{margin:0;background:#f6f7f9;color:#1d2430;font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif}\
-         .wrap{max-width:900px;margin:0 auto;padding:32px 20px}h1{font-size:26px;letter-spacing:-.03em}\
-         table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e4e7ec;border-radius:12px;overflow:hidden}\
-         td,th{padding:10px 14px;border-bottom:1px solid #eef0f3;text-align:left}th:last-child,td:last-child{text-align:right}\
-         p{color:#475467}code{color:#176b63}a{color:#176b63}</style></head><body><div class=\"wrap\">\
-         <h1>Аналитика поиска</h1>\
-         <p>Показатели считаются только по завершённым поискам (Enter или выбор подсказки). \
-         Посимвольные запросы (<code>partial=true</code>) пишутся в журнал с intent=partial и не попадают в метрики. \
-         Покупки и корзина не фиксируются.</p><table>",
+         <meta name=\"color-scheme\" content=\"dark\">\
+         <title>EAR Search — аналитика</title><link rel=\"icon\" href=\"data:,\">\
+         <link rel=\"stylesheet\" href=\"/style.css\"><style>\
+         .analytics h1{font-size:18px;font-weight:500;margin:0 0 12px}\
+         .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin-top:14px}\
+         .stat{background:var(--surface);border-radius:12px;padding:10px 12px}\
+         .stat b{display:block;font-size:18px;font-weight:500;color:var(--ink)}\
+         .stat span{color:var(--secondary);font-size:11px}\
+         .analytics h2{margin:22px 0 8px;font-size:12px;font-weight:500;color:var(--secondary)}\
+         .analytics table{width:100%;border-collapse:collapse;background:var(--surface);border-radius:12px;overflow:hidden;font-size:12px}\
+         .analytics td,.analytics th{padding:8px 12px;border-bottom:1px solid #3f3f3f;text-align:left;color:var(--ink)}\
+         .analytics th{color:var(--secondary);font-weight:500}\
+         .analytics td:last-child,.analytics th:last-child{text-align:right;width:64px}\
+         .analytics .note,.analytics .empty p{margin:0;color:var(--secondary);font-size:11px}\
+         .analytics a{color:var(--secondary);font-size:12px;text-decoration:none}\
+         .analytics a:hover{color:var(--ink)}\
+         </style></head><body><main class=\"shell analytics\">\
+         <h1>Аналитика поиска</h1>",
     );
-    for (label, value) in rows {
+
+    if events.is_empty() {
+        out.push_str(
+            "<div class=\"empty\"><p>Событий пока нет. Дашборд заполнится после первого поиска \
+             — числа не выдумываются.</p></div>",
+        );
+    } else if dashboard.searches == 0 {
         let _ = write!(
             out,
-            "<tr><td>{}</td><td>{}</td></tr>",
-            html_escape(label),
-            html_escape(&value)
+            "<div class=\"empty\"><p>Завершённых поисков пока нет. Частичный ввод: {} \
+             (в бизнес-метрики не входит).</p></div>",
+            dashboard.partial_inputs
         );
-    }
-    out.push_str("</table><h2>Запросы без результатов</h2><table>");
-    for (query, count) in store.unmet().top_unmet(10) {
+    } else {
+        let tiles = [
+            ("Завершённых поисков", dashboard.searches.to_string()),
+            ("Частичный ввод", dashboard.partial_inputs.to_string()),
+            ("Пустые выдачи", zero_results.to_string()),
+            ("Просмотры карточки", product_views.to_string()),
+            ("Переформулировки", reformulations.to_string()),
+            ("P50, мс", format!("{:.0}", dashboard.p50_ms)),
+            ("P95, мс", format!("{:.0}", dashboard.p95_ms)),
+            ("CTR, %", format!("{:.0}", dashboard.ctr * 100.0)),
+        ];
+        out.push_str("<div class=\"stats\">");
+        for (label, value) in tiles {
+            let _ = write!(
+                out,
+                "<div class=\"stat\"><b>{}</b><span>{}</span></div>",
+                html_escape(&value),
+                html_escape(label)
+            );
+        }
+        out.push_str("</div>");
+
+        out.push_str(
+            "<h2>Запросы без результатов</h2><table><tr><th>Запрос</th><th>Число</th></tr>",
+        );
+        if dashboard.zero_result_queries.is_empty() {
+            out.push_str("<tr><td>Нет</td><td>0</td></tr>");
+        } else {
+            for (query, count) in &dashboard.zero_result_queries {
+                let _ = write!(
+                    out,
+                    "<tr><td>{}</td><td>{}</td></tr>",
+                    html_escape(query),
+                    count
+                );
+            }
+        }
+        out.push_str("</table>");
+
+        out.push_str(
+            "<h2>Неудовлетворённый спрос</h2><table><tr><th>Запрос</th><th>Число</th></tr>",
+        );
+        if dashboard.unmet_demand.is_empty() {
+            out.push_str("<tr><td>Нет</td><td>0</td></tr>");
+        } else {
+            for (query, count) in &dashboard.unmet_demand {
+                let _ = write!(
+                    out,
+                    "<tr><td>{}</td><td>{}</td></tr>",
+                    html_escape(query),
+                    count
+                );
+            }
+        }
+        out.push_str("</table>");
         let _ = write!(
             out,
-            "<tr><td>{}</td><td>{}</td></tr>",
-            html_escape(&query),
-            count
+            "<p class=\"note\">Всего запросов без результатов: {unmet_total}. \
+             Посимвольный ввод (partial) пишется в журнал, но исключён из всех показателей \
+             и рейтингов. Покупки и корзина не фиксируются.</p>",
         );
     }
-    out.push_str("</table><p><a href=\"/\">← К поиску</a> · <a href=\"/api/analytics\">JSON</a></p></div></body></html>");
+    out.push_str(
+        "<p><a href=\"/\">← К поиску</a> · <a href=\"/api/analytics\">JSON</a></p>\
+                 </main></body></html>",
+    );
     out
 }
 
@@ -1534,16 +1606,17 @@ fn respond(stream: &mut TcpStream, status: &str, content_type: &str, body: &[u8]
     let _ = stream.flush();
 }
 
-fn read_request(stream: &mut TcpStream) -> Option<Vec<u8>> {
+/// Читает запрос целиком: заголовки и тело (для POST /agent).
+fn read_request(stream: &mut TcpStream) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut buffer = Vec::with_capacity(4096);
     let mut chunk = [0u8; 4096];
-    loop {
+    let header_end = loop {
         match stream.read(&mut chunk) {
             Ok(0) => return None,
             Ok(read) => {
                 buffer.extend_from_slice(&chunk[..read]);
-                if buffer.windows(4).any(|window| window == b"\r\n\r\n") {
-                    return Some(buffer);
+                if let Some(position) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+                    break position + 4;
                 }
                 if buffer.len() > 64 * 1024 {
                     return None;
@@ -1551,24 +1624,99 @@ fn read_request(stream: &mut TcpStream) -> Option<Vec<u8>> {
             }
             Err(_) => return None,
         }
+    };
+    let head = String::from_utf8_lossy(&buffer[..header_end]);
+    let content_length: usize = head
+        .lines()
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            if name.eq_ignore_ascii_case("content-length") {
+                value.trim().parse().ok()
+            } else {
+                None
+            }
+        })
+        .unwrap_or(0)
+        .min(64 * 1024);
+    let mut body = buffer[header_end..].to_vec();
+    while body.len() < content_length {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(read) => body.extend_from_slice(&chunk[..read]),
+            Err(_) => break,
+        }
     }
+    body.truncate(content_length);
+    Some((buffer[..header_end].to_vec(), body))
+}
+
+/// POST /agent: сервер исполняет инструменты, модель только выбирает шаг.
+fn agent_response(app: &App, body_bytes: &[u8], head: &str, started: Instant) -> String {
+    let body = String::from_utf8_lossy(body_bytes);
+    let parsed = agent::parse_json(&body).ok();
+    let query = parsed
+        .as_ref()
+        .and_then(|root| root.get("query"))
+        .and_then(agent::Json::text)
+        .unwrap_or_default();
+    let from_body = parsed
+        .as_ref()
+        .and_then(|root| root.get("session_id"))
+        .and_then(agent::Json::text)
+        .unwrap_or_default();
+    let session = if from_body.is_empty() {
+        session_id(head, "", app)
+    } else {
+        clean_id(&from_body)
+    };
+    let config = AgentConfig::from_env();
+    let runtime = AgentRuntime::new(&app.engine, &app.by_id, &app.relations);
+    let result = runtime.run(&query, &session, &CurlTransport, &config);
+    let tokens = query_tokens(&query);
+    let rendered = result.to_json(|id| {
+        let index = app.by_id.get(&id)?;
+        let document = app.engine.documents().get(*index)?;
+        Some(card_json(document, id, &tokens))
+    });
+    if !query.trim().is_empty() {
+        record_search(
+            app,
+            &session,
+            &query,
+            false,
+            result.products.clone(),
+            result.products.len(),
+            started.elapsed().as_millis().min(u32::MAX as u128) as u32,
+        );
+    }
+    rendered
+}
+
+fn agent_status_json() -> String {
+    let config = AgentConfig::from_env();
+    let mut out = String::from("{");
+    out.push_str(&json_bool_field("available", CurlTransport::availability()));
+    out.push(',');
+    out.push_str("\"model\":");
+    push_json_string(&mut out, &config.model);
+    out.push_str(",\"max_calls\":");
+    out.push_str(&config.max_calls.to_string());
+    out.push('}');
+    out
 }
 
 fn handle(mut stream: TcpStream, app: Arc<App>) {
-    let Some(buffer) = read_request(&mut stream) else {
+    let Some((head_bytes, body_bytes)) = read_request(&mut stream) else {
         return;
     };
-    let header_end = buffer
-        .windows(4)
-        .position(|window| window == b"\r\n\r\n")
-        .unwrap_or(buffer.len());
-    let head = String::from_utf8_lossy(&buffer[..header_end]);
+    let head = String::from_utf8_lossy(&head_bytes);
     let request_line = head.lines().next().unwrap_or("");
     let mut parts = request_line.split_whitespace();
     let method = parts.next().unwrap_or("");
     let target = parts.next().unwrap_or("/");
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
 
-    if method != "GET" {
+    if method != "GET" && !(method == "POST" && path == "/agent") {
         respond(
             &mut stream,
             "405 Method Not Allowed",
@@ -1578,7 +1726,6 @@ fn handle(mut stream: TcpStream, app: Arc<App>) {
         return;
     }
 
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
     match path {
         "/" => respond(
             &mut stream,
@@ -1650,6 +1797,25 @@ fn handle(mut stream: TcpStream, app: Arc<App>) {
             let session = session_id(&head, query, &app);
             let id = query_value(query, "id").parse::<u64>().unwrap_or(0);
             let body = product_json(&app, id, &session);
+            respond(
+                &mut stream,
+                "200 OK",
+                "application/json; charset=utf-8",
+                body.as_bytes(),
+            );
+        }
+        "/agent" => {
+            let started = Instant::now();
+            let body = agent_response(&app, &body_bytes, &head, started);
+            respond(
+                &mut stream,
+                "200 OK",
+                "application/json; charset=utf-8",
+                body.as_bytes(),
+            );
+        }
+        "/agent/status" => {
+            let body = agent_status_json();
             respond(
                 &mut stream,
                 "200 OK",

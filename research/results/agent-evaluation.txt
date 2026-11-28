@@ -1,0 +1,224 @@
+EAR Agent backend — evaluation log
+Дата: 2026-11-28. База: 5307ba2. Изменения только в:
+  src/agent/mod.rs (create), examples/softline_server.rs,
+  tests/agent.rs (create), research/results/agent-evaluation.txt (create).
+Ядро, web/*, src/api.rs, Cargo.toml, compiler/*, ranking/*, README/ADRs не тронуты.
+
+1. RED — доказательство до исправления
+---------------------------------------------------------------
+Команда: cargo test --test agent
+Вывод:
+   Compiling ear-search v0.1.0
+  error: couldn't find file `tests/../src/agent/mod.rs`
+    --> tests/agent.rs:11:1
+   error: could not compile `ear-search` (test "agent") due to 1 previous error
+  EXIT_CODE=101
+Тесты требуют реальные серверные функции агента; до создания модуля
+тестовый крейт не собирается. Сеть в тестах не используется.
+
+2. GREEN — после реализации
+---------------------------------------------------------------
+Команда: cargo test --test agent
+  running 6 tests
+  test fallback_works_without_key_and_reports_ordinary_search ... ok
+  test insufficient_information_produces_concrete_clarification ... ok
+  test tool_validation_rejects_invented_ids_and_prices ... ok
+  test invented_price_in_model_answer_is_replaced_by_verified_data ... ok
+  test multi_step_plan_executes_at_least_two_real_tool_calls ... ok
+  test all_seven_tools_are_callable_and_grounded ... ok
+  test result: ok. 6 passed; 0 failed
+  EXIT_CODE=0
+
+Покрытие:
+  - выдуманный doc_id 999999 отклоняется и get_product, и validate_ids;
+    выдуманная цена 1 RUR для товара с ценой 250000 не подтверждается;
+    модель сослалась на [999999,1] -> products=[1] + clarification;
+  - недоступность модели -> HTTP-контракт error="agent_unavailable",
+    calls=0, products из обычного поиска, ключ не утекает в JSON;
+  - сценарная модель: search_products -> get_product -> compare_products
+    -> final; 4 вызова модели, 3 шага, products=[1,2], реальные цена и
+    вендор в detail (без реальной сети);
+  - недостаточно данных -> конкретный вопрос, а не выдуманный ответ;
+  - выдуманная цена 999000 RUR в ответе модели заменяется проверенным
+    резюме с реальной ценой 250000 и уточняющим вопросом;
+  - все 7 инструментов вызываемы, calculate_total(1,2,q=2)=860000,
+    для несуществующего id priced=0.
+
+Полный прогон: cargo test — 17 test-бинарников, 377 passed, 0 failed,
+1 ignored (real_feed требует SOFTLINE_FEED). EXIT_CODE=0.
+cargo fmt --check — без diffs. cargo clippy --all-targets -- -D warnings — 0 errors.
+
+3. HTTP smoke (реальный сервер, демо-каталог, без ключа)
+---------------------------------------------------------------
+Каталог: examples/demo/catalog-demo.jsonl, 218 документов.
+GET  /health            -> {"ok":true,"documents":218}
+GET  /agent/status      -> {"available":false,"model":"baidu/ernie-5.5-flash-preview:free","max_calls":5}
+POST /agent {"query":"сервер","session_id":"smoke"} ->
+  ровно ключи: answer, steps, products, alternatives, clarification, usage, error
+  error="agent_unavailable", usage.calls=0, products=5 (реальные карточки),
+  первый doc_id=438239, clarification=null.
+GET  /analytics до любого поиска -> честный empty state:
+  "Событий пока нет. Дашборд заполнится после первого поиска — числа не выдумываются.",
+  плиток метрик нет, оболочка /style.css сохранена.
+GET  /analytics после одного поиска -> плитки по реальным событиям.
+GET  /api/analytics -> добавлены dashboard (dashboard::build по всем App-событиям)
+  и metrics.p50_latency_ms; исходные поля сохранены.
+
+4. РЕАЛЬНЫЙ multi-step demo с OpenRouter
+---------------------------------------------------------------
+Workload: 'Найди антивирус Kaspersky для почтовых серверов, сравни два
+варианта и посчитай стоимость двух лицензий', session_id=demo-1.
+Каталог: examples/demo/catalog-demo.jsonl (218 документов), release-бинарник
+softline_server, snapshot во временном каталоге вне репозитория.
+Модель: baidu/ernie-5.5-flash-preview:free (EAR_AGENT_MODEL по умолчанию).
+Ключ: прочитан из временного env-файла вне репозитория, в логи/код/файлы не
+попадал; env-файл удалён сразу после прогона. Лимиты по умолчанию:
+EAR_AGENT_MAX_CALLS=5, EAR_AGENT_TIMEOUT_MS=20000.
+
+Результат (измерено один раз, один HTTP-запрос, один поток):
+  GET /agent/status: available=true, model как выше, max_calls=5
+  wall time POST /agent: 6816 мс (client-side, includes all 3 model calls)
+  error: null
+  usage.calls: 3
+  usage.prompt_tokens: 1512
+  usage.completion_tokens: 803
+  usage.cost_usd: 0 — провайдер НЕ вернул usage.cost для free-модели;
+      это "не сообщено", а не измеренная нулевая стоимость. Выдуманной цены нет.
+  steps: 2
+    1) Поиск товаров — search_products, реальный doc_id 3798
+       ("Kaspersky Security для почтовых серверов ...", 1248.3 RUR)
+    2) Обоснованные альтернативы — find_alternatives, exact=[3798], alternatives=[]
+  products: 1 — карточка doc_id 3798, цена 1248.3 RUR (из каталога)
+  alternatives: 0
+  clarification: конкретный вопрос — сравнивать две лицензии одного товара
+      (doc_id 3798) или нужен другой вариант; уточнить число адресов,
+      срок лицензии и бюджет.
+  answer: модель сообщила, что найден один вариант, и не стала выдумывать
+      второй для сравнения; цена и id совпадают с карточкой.
+
+Интерпретация: многошаговый план реально выполнен (3 вызова модели, 2 серверных
+инструмента). Модель не выдумала второй товар и запросила уточнение — это
+ожидаемое поведение safety-контракта на демо-подмножестве, где подходящих
+лицензий две нет в доступном пуле. Никаких заявок о качестве поиска по
+полному фиду не делается.
+
+5. Исправление: бюджетный гейт финального ответа (critical follow-up)
+---------------------------------------------------------------
+Воспроизведение владельца: POST /agent с запросом
+"Подбери сервер для 1С на 100 сотрудников до миллиона" вернул в products
+doc_id 467607 ценой 1143183 RUB при price_max=1000000, хотя собственный шаг
+validate_constraints пометил его как price_exceeded; answer называл товар
+"проверено в каталоге".
+
+Причины (три):
+  1) финальный гейт проверял только существование id, а не ограничения;
+  2) при исчерпании лимита вызовов ответ собирался из шагов без проверки
+     ограничений (именно этот путь сработал в живом воспроизведении);
+  3) словесное "до миллиона" не раскрывалось в числовой price_max — модель
+     сама писала в аргументах "до 1000000", поэтому несовпадение и возникло.
+
+Исправление:
+  - revalidate_final(query, ids) применяет extract_constraints + document_satisfies
+    к каждому id и в финальной ветке, и в fallback-ветке;
+  - нарушители удаляются из products, answer пересобирается только из
+    проверенных документов; id и цена нарушителя не остаются в прозе;
+  - если не осталось ни одного id: пустые products, честное объяснение,
+    альтернативы из find_alternatives; если канал пуст — отдельные
+    alternatives с реальной причиной violation_reason и настоящей ценой;
+  - expand_budget_words раскрывает "миллион/миллиона/миллионов/млн/
+    полмиллиона" до цифр; инструмент validate_constraints и финальный гейт
+    используют одну и ту же функцию constraints_for.
+
+RED (временно отключён revalidate_final: is_some_and(|_document| true)):
+  cargo test --test agent -> 7 passed; 2 failed; 0 ignored; EXIT_CODE=101
+    final_revalidation_drops_over_budget_doc_and_rewrites_answer:
+      panicked: over-budget doc leaked into products: [467607]
+    budget_is_enforced_when_model_never_returns_a_final_answer: FAILED
+  Строка восстановлена; временной пометки в коде нет.
+
+GREEN:
+  cargo test --test agent -> 9 passed; 0 failed
+  cargo test -> 380 passed; 0 failed; 1 ignored
+  cargo fmt --check, cargo clippy --all-targets -- -D warnings, release build — чисто.
+  Новые тесты на реальном демо-каталоге (218 документов):
+    million_word_in_original_query_is_a_budget_constraint,
+    final_revalidation_drops_over_budget_doc_and_rewrites_answer,
+    budget_is_enforced_when_model_never_returns_a_final_answer.
+
+Живая проверка после исправления (тот же запрос владельца, release, ключ из
+временного env-файла, файл удалён после прогона):
+  wall time: 12043 мс; error: null
+  usage: calls=5, prompt_tokens=4617, completion_tokens=1008,
+         cost_usd=0 — провайдер не вернул usage.cost
+  steps=4: search_products, get_product(467607),
+           validate_constraints -> price_exceeded, find_alternatives
+  products=0
+  answer: "Ни один из найденных товаров не удовлетворяет ограничениям запроса
+           (например, цена выше заданного максимума). Обоснованные альтернативы
+           с указанием причин показаны отдельно."
+  clarification: конкретный вопрос про бюджет/альтернативу
+  alternatives=10, каждая с реальной причиной
+    "over budget: requested_max=1000000 actual=..."
+  проверка: violating_id_467607_in_products_or_answer=false;
+            overbudget_price_1143183_in_answer=false
+Для сравнения: до исправления тот же живой запрос давал products=5 (включая
+467607) и answer с "проверено в каталоге" (first live run: wall 10169 мс,
+calls=5). после исправления нарушитель остался только в отдельном канале
+alternatives с честной причиной превышения бюджета.
+
+7. Уборка сырого JSON из пользовательского текста
+---------------------------------------------------------------
+Требование владельца: сырые JSON payload-ы не нужны.
+Было: steps[].detail = {"tool":"search_products","items":[...]}, а answer
+модели иногда содержал сырой payload.
+Исправление у источника:
+  - структурированный JSON остаётся только в сообщениях для модели;
+  - describe_tool_result() строит короткую русскую фразу из реальных полей:
+    "Найдено N товаров: ...", "Карточка: ... , 1 143 183 ₽, DDR4",
+    "Ограничение нарушено: цена выше 1 000 000 ₽",
+    "Найдено N альтернатив: превышение бюджета";
+  - clean_prose() вырезает сбалансированные {...}, JSON-пары "ключ":значение,
+    кавычки и упоминания OPENROUTER_API_KEY/Authorization/Bearer/curl/API-путей;
+    применяется к answer, steps[].detail и clarification и дополнительно на
+    выходе из run();
+  - fallback собирает id из отдельного списка candidate_ids, а не из JSON
+    внутри шагов;
+  - alternatives остаются структурированными: doc_id, reasons и card из каталога.
+
+RED (временно: clean_prose -> return text.to_string(); detail: detail.clone()):
+  cargo test --test agent prose_fields_never_contain_raw_json_or_api_details
+  FAILED: answer contains JSON brace: Вот {"tool":"search_products",...}
+  EXIT_CODE=101
+  Временные правки восстановлены; TEMP-RED-DISABLED в коде отсутствует.
+
+GREEN:
+  cargo test --test agent -> 10 passed; 0 failed
+  cargo test -> 381 passed; 0 failed; 1 ignored
+  cargo fmt --check, cargo clippy --all-targets -- -D warnings, release build — чисто.
+  Тесты: prose_fields_never_contain_raw_json_or_api_details и вызов
+  assert_prose_only в бюджетных регрессиях (ни одного {, }, "tool:" в answer,
+  steps и clarification).
+
+Живая проверка HTTP в этом цикле (без ключа: fallback, провайдер не вызывался):
+  POST /agent {"query":"сервер"} -> error=agent_unavailable, calls=0,
+    products=5 (реальные карточки), steps=0; answer и clarification без
+    JSON-скобок и "tool":.
+  POST /agent {"query":"Подбери сервер для 1С на 100 сотрудников до миллиона"}
+    -> error=agent_unavailable, calls=0, products=0, prose_clean=true:
+    бюджетный гейт из раздела 5 сохранён.
+  Реальный вызов OpenRouter в этом цикле НЕ выполнялся: временный env-файл
+  с ключом отсутствует. Замеры раздела 5 остаются последними реальными.
+
+8. Ограничения
+---------------------------------------------------------------
+  - Стоимость не измерена: OpenRouter не вернул usage.cost; база тарифов не
+    хардкодится, чтобы не выдумывать числа.
+  - Один прогон на демо-подмножестве не является бенчмарком качества или
+    задержки; p95 сервера здесь не измерялся.
+  - Реальный ключ в репозиторий не коммитится; тесты работают на stub-транспорте.
+  - Self-review после демо нашёл и исправил два момента: общий лимит времени
+    теперь передаётся в curl как остаток бюджета (иначе 5 вызовов могли дать
+    до 100 с), а ценовые утверждения модели сверяются с результатами
+    инструментов перед ответом. Обе правки покрыты тестами; замеры демо
+    сделаны до этих двух правок, протокол инструментов и зафиксированные
+    значения от этого не изменились.
