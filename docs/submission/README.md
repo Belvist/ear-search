@@ -20,7 +20,9 @@ https://raw.githubusercontent.com/Belvist/ear-search/main/docs/submission/ear-se
 ## Демо-видео
 
 Файл: `ear-search-demo.mp4` (155 секунд, H.264/AAC, русская озвучка и титры,
-одна непрерывная запись живого браузера на демо-каталоге). Показаны обычный
+одна непрерывная запись живого браузера на демо-каталоге). Озвучка: Qwen3-TTS,
+голос `bootstrap_vivian_ru` из проекта voiseup (project-bootstrap), не macOS Siri.
+Показаны обычный
 поиск, EAR Agent с реальным tool calling, читаемый план, отдельные альтернативы
 с причинами и аналитическая панель.
 
