@@ -1,0 +1,64 @@
+RECALL RECOVERY — search_diverse_ranked
+base_commit=71783e6d8a346a1e8ed1e9119ad7d1e3aea63279
+regression set: research/results/zero-result-analysis.txt (19 empty-pool zeros)
+
+RED EVIDENCE — base code, new tests, fix not yet applied
+RED	laptop_memory_query_recovers_ddr4_sodimm_without_literal_phrase	command=cargo test --test query_intelligence -- --exact laptop_memory_query_recovers_ddr4_sodimm_without_literal_phrase	exit=101	test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.02s
+RED	os_query_recovers_operating_system_by_category	command=cargo test --test query_intelligence -- --exact os_query_recovers_operating_system_by_category	exit=101	test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.03s
+RED	antivirus_query_recovers_software_by_category	command=cargo test --test query_intelligence -- --exact antivirus_query_recovers_software_by_category	exit=101	test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.04s
+RED	laptop_query_recovers_laptop_by_category_path	command=cargo test --test query_intelligence -- --exact laptop_query_recovers_laptop_by_category_path	exit=101	test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.02s
+RED	network_query_recovers_access_point_without_wifi_word	command=cargo test --test query_intelligence -- --exact network_query_recovers_access_point_without_wifi_word	exit=101	test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.03s
+RED	storage_query_recovers_ssd_by_component_class	command=cargo test --test query_intelligence -- --exact storage_query_recovers_ssd_by_component_class	exit=101	test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.03s
+RED	ups_query_recovers_power_device_without_literal_ups	command=cargo test --test query_intelligence -- --exact ups_query_recovers_power_device_without_literal_ups	exit=101	test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.03s
+RED	cyrillic_ddr_query_recovers_memory_by_attribute	command=cargo test --test query_intelligence -- --exact cyrillic_ddr_query_recovers_memory_by_attribute	exit=101	
+
+GREEN EVIDENCE (fix applied)
+GREEN	command=cargo test --test query_intelligence	exit=0	test result: ok. 31 passed; 0 failed
+GREEN	command=cargo test --lib --test query_intelligence	exit=0	98 lib + 31 integration passed; 0 failed
+GREEN	command=rustfmt --edition 2021 --check src/api.rs tests/query_intelligence.rs	exit=0
+GREEN	command=cargo clippy --lib --test query_intelligence -- -D warnings	exit=0
+GREEN	command=cargo test --lib --tests	exit=0	14 test binaries, 0 failures (final re-run after concurrent language edits settled)
+BLOCKED	command=cargo clippy --all-targets	exit=101	errors only in untracked examples/stress_search.rs (another agent); scoped clippy above is clean.
+BLOCKED	command=cargo fmt --check	exit=1	diff only in untracked examples/stress_search.rs (another agent); rustfmt --check on the two files in scope is clean.
+
+API CHANGES (only allowed files)
+src/api.rs: search_diverse_ranked — deleted the over-broad anchor table ("сервер", "программное обеспечение", "память", "комплектующие", "роутер"); query is decomposed by PURPOSE_WORDS into head (product concept) and purpose; head resolve_intent disambiguates purpose classes ("оперативка для ноутбука" -> Memory, not Workstation); tokens from original + canonical + confident alternatives + local synonyms feed posting lists, category index and attribute index jointly.
+src/api.rs: class_keywords / class_product_types / intent_from_query_tokens / required_concept_terms / document_concept_text / recall_terms / decompose_for_recall / push_recall_hits / recall_aliases — private helpers; no public API changes.
+src/api.rs: fallback candidates are added only when the literal text pool is empty; every candidate still passes intent_accepts(parts.object/alternatives), document_satisfies(constraints), price_max and exclusions. Hard constraints and alternative-hit separation unchanged.
+src/api.rs: purpose terms produce a +0.05 ranking bonus only (compatibility hint), never a title requirement or filter.
+tests/query_intelligence.rs: 9 new GREEN tests (memory, Cyrillic DDR, OS, antivirus, laptop, network, storage, UPS, hard-constraint guard) plus a 10-document catalogue fixture shaped like the real feed (category_path, product_type, structured attributes).
+
+STAGE MEASUREMENTS — all 19 zero-result queries
+method: temporary probe test in tests/query_intelligence.rs (removed after use), synthetic 10-document catalogue; stage 1 = text pool from search_intelligent_k(k=160), stage 2 = final search_diverse_ranked(k=4,max_per_group=10). Base file = git show HEAD:src/api.rs swapped in and restored (sha256 round-trip verified). Real Softline XML feed is NOT present in this checkout: real-feed before/after = NOT RUN; real-feed baseline is only the numbers quoted in zero-result-analysis.txt.
+class	query	text_pool before -> after	final doc_ids before -> after
+013 server/catalogue	sерверная платформа asus	0 -> 0	[] -> []
+024 layout	gfvznm	3 -> 3	[3,1,2,10] -> [3,1,2,10]
+030 memory	opеративка для ноутбука ddr4	0 -> 0	[] -> [1,2,10]
+032 memory	патриот ддр4 32	0 -> 0	[] -> [1,2,10]
+037 laptop	ноутбук леново	0 -> 0	[] -> [6,1]
+040 layout	yjene,er	0 -> 0	[] -> []
+047 laptop	ноутбук асер аспайр	0 -> 0	[] -> [6,1]
+051 layout	rjvvenfnjh	0 -> 0	[] -> [7]
+056 layout	hjenth	0 -> 0	[] -> [7]
+062 network	точки доступа вайфай	0 -> 0	[] -> [7]
+065 layout	fynbdbhec	1 -> 1	[5] -> [5]
+066 antivirus	антивирус для дома	1 -> 1	[5] -> [5]
+071 typo	касперски ендпоинт	0 -> 0	[] -> [5]
+074 typo	касперски	0 -> 0	[] -> [5]
+075 OS/antivirus	антивирусная защита для сервера	0 -> 0	[] -> [5]
+081 OS typo	1s управление автотранспортом	0 -> 0	[] -> [4,5]
+086 OS typo	wins 11	0 -> 0	[] -> [4,5]
+090 OS typo	mc office 2024	0 -> 0	[] -> [4,5]
+091 typo	финридер	0 -> 0	[] -> []
+
+CLASSIFICATION / GENUINE ZEROS
+memory: 030, 032 recovered via Memory class + DDR4 attribute index; DDR5 doc 3 rejected by hard constraint (test confirms).
+OS: 075, 081, 086, 090 recovered via Software/ServerSoftware category + product_type; in the synthetic fixture OS doc 4 and antivirus doc 5 share the broad Software class, so typo queries return both — class-level recall, not fine-grained product precision.
+antivirus: 066 was already non-empty in the synthetic fixture (literal hit); 075 recovered after purpose-splitting removed the "для сервера" AND term. Antivirus-specific concept requirement keeps OS doc 4 out of 075.
+laptops: 037, 047 recovered via category_path "Ноутбуки" and laptop alias; desktop memory not promoted.
+network: 062 recovered via "точк доступа" category keyword and "вайфай" alias; UPS not promoted.
+storage: component class plus a required storage concept keyword keeps SSD doc 8 and rejects DDR memory.
+UPS: recovered via "ups" -> "ибп" posting alias; no class filter so broad Hardware type does not hide it; UPS is not reported as a server or memory.
+013 серверная платформа asus: genuinely absent — brand constraint asus passes only network adapters/switches in the real feed, so PhysicalServer confirmation correctly yields zero (kept zero).
+024, 040, 051, 056, 065: keyboard-layout words; 024/040 stay zero in the fixture (no matching catalogue concept), 051/056 map to the network offer and 065 to the antivirus offer in the tiny fixture — NOT a real-feed claim. Real-feed re-measurement required.
+091 финридер: no matching document class in the synthetic fixture; kept zero. Real feed unknown.

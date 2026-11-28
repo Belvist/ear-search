@@ -1,0 +1,128 @@
+EAR Search — Language Intelligence unification
+Base commit: 71783e6
+Date: 2026-11-28
+Scope (files changed by this task):
+  src/language/mod.rs
+  tests/language_goldens.rs
+  research/results/language-unification.txt (this log)
+
+Baseline: cargo test --lib --tests was run before changes; all language/intent
+tests passed. query_intelligence failures seen mid-session came from the
+owner's concurrent edits to src/api.rs and tests/query_intelligence.rs and
+were reproduced with this task's mod.rs stashed; after the owner finished they
+pass again (31/31).
+
+------------------------------------------------------------------------------
+RED — each fix temporarily disabled in src/language/mod.rs, then reverted
+------------------------------------------------------------------------------
+
+1) Pre-tokenization layout variants disabled
+   Temporary change: `fn layout_variant(...) { return None; ... }`
+   Command: cargo test --test language_goldens punctuation_layout_variant_before_tokenization
+   Exit code: 101
+   Assertion: left "yjen er", right "ноутбук"
+   => comma-to-б key was lost because tokenization ran first.
+
+2) Catalogue validation gate disabled
+   Temporary change: `let variant_wins = true;` in normalize_with_index
+   Command: cargo test --test language_goldens layout_is_validated_against_catalogue
+   Exit code: 101
+   Assertion: `assert_ne!("ноутбук", "ноутбук")` with an empty dictionary
+   => unvalidated variant replaced the original interpretation.
+
+3) Shared CorrectionIndex typo path disabled
+   Temporary change: always use `dictionary.candidates(&lower)`
+   Command: cargo test --test language_goldens correction_index_beyond_first_letter_cap
+   Exit code: 101
+   Assertion: left "сервбе", right "сервер"
+   => 64-slot first-letter bucket starved the correct catalogue term.
+
+4) SKU/technical protection disabled
+   Temporary change: `fn is_protected_token(...) { return false; ... }`
+   Command: cargo test --test language_goldens sku_and_technical_tokens_are_protected
+   Exit code: 101
+   Assertion: left "1с", right "1s"
+   => alias correction silently replaced an exact technical designation.
+
+5) General alias rules disabled
+   Temporary change: `fn alias_variants(...) { return Vec::new(); ... }`
+   Command: cargo test --test language_goldens aliases_follow_general_rules_and_catalogue
+   Exit code: 101
+   Assertion: alias Леново -> left "леново", right "lenovo"
+
+All five temporary changes were reverted; no RED stub remains in the tree.
+All five RED experiments were repeated against the FINAL code after self-review
+(identical commands, identical exit=101 and assertion values listed above).
+
+Self-review fixes applied after the first green run (nested review subagent was
+unavailable: harness reported "Subagent depth limit reached (1)"):
+  - path scoring now requires EXACT catalogue support, so a near-miss token
+    cannot be promoted as a validated layout variant;
+  - unvalidated layout variants keep a low-confidence KeyboardLayout
+    interpretation instead of being dropped or silently trusted;
+  - `fix_layout_validated` no longer takes an unused CorrectionIndex argument;
+  - added explicit `,`→`б`, `.`→`ю`, `;`→`ж` and `i`→`ш` punctuation assertions.
+
+------------------------------------------------------------------------------
+GREEN — after reverting every RED stub and formatting the two owned files
+------------------------------------------------------------------------------
+
+Command: cargo test --lib --tests
+Result: all binaries passed. Highlights:
+  unittests src/lib.rs .............. 98 passed, 0 failed
+  tests/language_goldens.rs ......... 16 passed, 0 failed
+  tests/intent.rs ................... 41 passed, 0 failed
+  tests/query_intelligence.rs ....... 31 passed, 0 failed
+  (analytics 7, block4 15, bounded 3, constraints 57, daat 5, foundation 14,
+   product_prefix 19, recommend_analytics 15, search_core 13,
+   softline_adapter 7 passed / 1 ignored)
+
+Command: rustfmt --check --edition 2021 src/language/mod.rs tests/language_goldens.rs
+Exit code: 0
+
+Command: cargo clippy --lib --tests -- -D warnings
+Exit code: 0
+
+Command: cargo fmt --check
+Exit code: 1 — unrelated concurrent owner edit in examples/stress_search.rs
+  (line 261 array wrapping): NOT caused by this task; file is out of scope.
+
+Command: cargo clippy --all-targets -- -D warnings
+Exit code: 101 — unrelated concurrent owner edit in examples/stress_search.rs:
+  line 292 unusual_byte_groupings (0x424C_494E_44_3230),
+  lines 526 and 536 useless_conversion of PathBuf.
+  No diagnostics point to src/language/mod.rs or tests/language_goldens.rs.
+
+------------------------------------------------------------------------------
+Public API contract for central integration
+------------------------------------------------------------------------------
+
+Unchanged signatures (source compatible):
+  pub fn normalize(raw: &str, context: Context) -> NormalizedQuery
+  pub fn normalize_with(
+      raw: &str,
+      context: Context,
+      dictionary: &dictionary::TermDictionary,
+  ) -> NormalizedQuery
+
+New entry point (wire this into compiler/intent/api):
+  pub fn normalize_with_index(
+      raw: &str,
+      context: Context,
+      dictionary: &dictionary::TermDictionary,
+      correction: &correction::CorrectionIndex,
+  ) -> NormalizedQuery
+
+Build the index once from the catalogue, not per query:
+  let dictionary = TermDictionary::from_index(&index);
+  let correction = CorrectionIndex::from_terms(
+      dictionary.all_terms().map(str::to_string)
+  );
+
+No second typo index was introduced: only the existing CorrectionIndex is
+used for typo candidates and for catalogue-backed alias resolution.
+
+Owner example note: the literal string `yjene,er` maps mechanically to
+"ноутубук" (8 keys); the correct QWERTY for «ноутбук» is `yjen,er`. Both are
+covered: swap_keyboard_layout("yjene,er") keeps the comma-to-б mapping, and
+`yjen,er` is normalized to the catalogue term "ноутбук".

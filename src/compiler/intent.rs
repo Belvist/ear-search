@@ -12,7 +12,9 @@
 // названия категории, заголовка и атрибутов документа.
 
 use crate::document::tokenize;
-use crate::language::{normalize, Context, Interpretation};
+use crate::language::correction::CorrectionIndex;
+use crate::language::dictionary::TermDictionary;
+use crate::language::{normalize, normalize_with_index, Context, Interpretation, NormalizedQuery};
 
 /// Класс товара, который хочет найти пользователь.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -488,8 +490,27 @@ fn extract_brand_model(
 /// объект определятся по канонической форме, а бренд/модель/исключения —
 /// по исходному написанию (чтобы сохранить регистр SKU).
 pub fn resolve_intent(raw: &str) -> IntentResolution {
+    resolve_normalized(normalize(raw, Context { price: true }))
+}
+
+/// Тот же контур, но с каталожным словарём и общим индексом опечаток.
+/// Вызывается поисковым ядром: раскладка, транслитерация и псевдонимы
+/// проверяются одними и теми же данными каталога.
+pub fn resolve_intent_indexed(
+    raw: &str,
+    dictionary: &TermDictionary,
+    correction: &CorrectionIndex,
+) -> IntentResolution {
+    resolve_normalized(normalize_with_index(
+        raw,
+        Context { price: true },
+        dictionary,
+        correction,
+    ))
+}
+
+fn resolve_normalized(normalized: NormalizedQuery) -> IntentResolution {
     // `price: true` включает `300к → 300000` в канонической форме.
-    let normalized = normalize(raw, Context { price: true });
     let canonical = words(&normalized.canonical);
     let original: Vec<String> = words(&normalized.original);
     let mut alternatives: Vec<String> = normalized

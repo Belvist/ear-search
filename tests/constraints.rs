@@ -4,9 +4,14 @@
 //! позволяет показать RED, временно отключив регистрацию модуля интегратором.
 
 use ear_search::compiler::constraints::{
-    document_satisfies, extract_constraints, violation_reason, QueryConstraints,
+    document_satisfies, extract_constraints, extract_constraints_indexed, violation_reason,
+    QueryConstraints,
 };
 use ear_search::document::{AttributeValue, Document};
+use ear_search::index::Index;
+use ear_search::language::correction::CorrectionIndex;
+use ear_search::language::dictionary::TermDictionary;
+use ear_search::language::transliterate_cyrillic;
 
 fn text(key: &str, value: &str) -> (String, AttributeValue) {
     (key.to_string(), AttributeValue::Text(value.to_string()))
@@ -623,4 +628,47 @@ fn cyrillic_ddr_typo_is_a_memory_type_not_a_model() {
     assert!(document_satisfies(&c, &doc));
     let wrong = plain(vec![text("Тип памяти", "DDR5")]);
     assert_eq!(violation_reason(&c, &wrong), Some("memory_type_mismatch"));
+}
+
+#[test]
+fn negated_brand_matches_cross_script_vendor() {
+    let c = QueryConstraints {
+        exclusions: vec!["леново".to_string()],
+        ..QueryConstraints::default()
+    };
+    let doc = plain(vec![text("vendor", "Lenovo")]);
+    assert_eq!(
+        violation_reason(&c, &doc),
+        Some("exclusion_present"),
+        "excluded Cyrillic brand must reject Latin vendor"
+    );
+    let other = plain(vec![text("vendor", "Asus")]);
+    assert_eq!(violation_reason(&c, &other), None);
+}
+
+#[test]
+fn negated_alias_is_extracted_via_catalogue_dictionary() {
+    let docs: Vec<Document> = ["Ноутбук Lenovo ThinkPad", "Ноутбук Acer Aspire"]
+        .iter()
+        .enumerate()
+        .map(|(id, title)| Document {
+            id: id as u64 + 1,
+            title: (*title).to_string(),
+            sku: String::new(),
+            description: String::new(),
+            category: "Ноутбуки".to_string(),
+            attributes: vec![text("product_type", "Workstation")],
+        })
+        .collect();
+    let index = Index::build(&docs);
+    let dictionary = TermDictionary::from_index(&index);
+    let correction = CorrectionIndex::from_terms(dictionary.all_terms().map(str::to_string));
+    let c = extract_constraints_indexed("ноутбук без леново", &dictionary, &correction);
+    assert!(
+        c.exclusions
+            .iter()
+            .any(|item| transliterate_cyrillic(item) == "lenovo" || item == "lenovo"),
+        "exclusions={:?}",
+        c.exclusions
+    );
 }

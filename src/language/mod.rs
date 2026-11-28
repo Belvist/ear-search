@@ -9,6 +9,7 @@
 
 use crate::document::tokenize;
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
 pub mod correction;
 pub mod dictionary;
@@ -255,8 +256,9 @@ fn lookup_synonym(term: &str) -> Option<&'static str> {
         .map(|(_, to)| *to)
 }
 
-/// Исправляет набор текста, набранного английской раскладкой на русской.
-fn fix_layout(token: &str) -> Option<String> {
+/// Механическая замена раскладки внутри одного уже размеченного токена.
+/// Ничего не знает о словаре: это чистое преобразование клавиш.
+fn layout_fix_raw(token: &str) -> Option<String> {
     if token.chars().count() < 3 || !token.chars().all(|c| c.is_ascii_alphanumeric()) {
         return None;
     }
@@ -277,7 +279,17 @@ fn fix_layout(token: &str) -> Option<String> {
             result.push(ch);
         }
     }
-    if changed && (is_known(&result) || is_layout_target(&result)) {
+    if changed {
+        Some(result)
+    } else {
+        None
+    }
+}
+
+/// Обратная совместимость с `lattice`: базовый словарь без каталога.
+fn fix_layout(token: &str) -> Option<String> {
+    let result = layout_fix_raw(token)?;
+    if is_known(&result) || is_layout_target(&result) {
         Some(result)
     } else {
         None
@@ -326,6 +338,236 @@ pub fn swap_keyboard_layout(text: &str) -> String {
     } else {
         String::new()
     }
+}
+
+/// Направление замены раскладки до токенизации.
+#[derive(Clone, Copy)]
+enum LayoutDirection {
+    EnToRu,
+    RuToEn,
+}
+
+/// Токены, которые нельзя исправлять: точные SKU, модели, единицы,
+/// технические обозначения (`DDR4`, `64GB`, `SYS-621P-TRT`, `1C`, `1с`).
+fn is_protected_token(token: &str) -> bool {
+    if token.is_empty() {
+        return false;
+    }
+    let lower = token.to_lowercase();
+    if !lower.chars().any(|ch| ch.is_ascii_digit()) {
+        return false;
+    }
+    if lower.contains('-') && lower.chars().count() >= 4 {
+        return true;
+    }
+    lower.chars().any(|ch| ch.is_alphabetic())
+}
+
+/// Диапазоны символов исходной строки, занятые защищёнными токенами.
+fn protected_spans(raw: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut start: Option<usize> = None;
+    for (index, ch) in raw.char_indices() {
+        if ch.is_alphanumeric() || ch == '-' {
+            if start.is_none() {
+                start = Some(index);
+            }
+        } else if let Some(begin) = start.take() {
+            if is_protected_token(&raw[begin..index]) {
+                spans.push((begin, index));
+            }
+        }
+    }
+    if let Some(begin) = start {
+        if is_protected_token(&raw[begin..]) {
+            spans.push((begin, raw.len()));
+        }
+    }
+    spans
+}
+
+/// Вариант строки с заменой раскладки **до** токенизации.
+///
+/// В отличие от `fix_layout`, сохраняет знаки препинания-клавиши (`,` → `б`,
+/// `.` → `ю`, `;` → `ж`), поэтому `yjen,er` превращается в `ноутбук`, а не
+/// в два оборванных токена. Защищённые SKU-фрагменты не трогаются.
+fn layout_variant(raw: &str, direction: LayoutDirection) -> Option<String> {
+    let protected = protected_spans(raw);
+    let mut out = String::with_capacity(raw.len());
+    let mut changed = false;
+    for (index, ch) in raw.char_indices() {
+        if protected
+            .iter()
+            .any(|(begin, end)| index >= *begin && index < *end)
+        {
+            out.push(ch);
+            continue;
+        }
+        match direction {
+            LayoutDirection::EnToRu => {
+                if let Some((_, ru)) = LAYOUT_EN_RU
+                    .iter()
+                    .find(|(en, _)| *en == ch.to_ascii_lowercase())
+                {
+                    out.push(if ch.is_ascii_uppercase() {
+                        ru.to_ascii_uppercase()
+                    } else {
+                        *ru
+                    });
+                    changed = true;
+                } else {
+                    out.push(ch);
+                }
+            }
+            LayoutDirection::RuToEn => {
+                let lower = ch.to_lowercase().next();
+                if let Some((en, _)) =
+                    lower.and_then(|value| LAYOUT_EN_RU.iter().find(|(_, ru)| *ru == value))
+                {
+                    out.push(if ch.is_uppercase() {
+                        en.to_ascii_uppercase()
+                    } else {
+                        *en
+                    });
+                    changed = true;
+                } else {
+                    out.push(ch);
+                }
+            }
+        }
+    }
+    if changed {
+        Some(out)
+    } else {
+        None
+    }
+}
+
+/// Подтверждено ли слово точно каталогом (или базовыми понятиями).
+/// Приблизительное совпадение через индекс опечаток здесь недостаточно:
+/// иначе «почти слово» могло бы вытеснить исходную форму.
+fn term_supported_exact(term: &str, dictionary: &dictionary::TermDictionary) -> bool {
+    let lower = term.to_lowercase();
+    dictionary.contains(&lower) || is_known(&lower) || is_layout_target(&lower)
+}
+
+/// Проверенное исправление раскладки внутри токена. Требуем точного слова
+/// каталога: иначе часть токена могла бы стать «почти словом».
+fn fix_layout_validated(token: &str, dictionary: &dictionary::TermDictionary) -> Option<String> {
+    let result = layout_fix_raw(token)?;
+    if term_supported_exact(&result, dictionary) {
+        Some(result)
+    } else {
+        None
+    }
+}
+
+/// Общие правила транслитерации: `phonetic` добавляет частые соответствия
+/// (`i` → `ай`, `c` → `с`, `ай` → `i`, `с` → `c`) и убирает конечную `е`.
+/// Это не таблица брендов: правила применяются к любому слову каталога.
+fn transliterate_latin_variant(text: &str, phonetic: bool) -> Option<String> {
+    let lower = text.to_lowercase();
+    let chars: Vec<char> = lower.chars().collect();
+    let mut out = String::new();
+    let mut changed = false;
+    let mut index = 0usize;
+    while index < chars.len() {
+        if phonetic {
+            match chars[index] {
+                'i' => {
+                    out.push_str("ай");
+                    changed = true;
+                    index += 1;
+                    continue;
+                }
+                'c' => {
+                    out.push('с');
+                    changed = true;
+                    index += 1;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        let mut matched = false;
+        for (from, to) in LATIN_TO_CYR {
+            let pattern: Vec<char> = from.chars().collect();
+            if chars[index..].starts_with(&pattern) {
+                out.push_str(to);
+                changed = true;
+                index += pattern.len();
+                matched = true;
+                break;
+            }
+        }
+        if !matched {
+            out.push(chars[index]);
+            index += 1;
+        }
+    }
+    if phonetic && out.ends_with('е') && out.chars().count() > 2 {
+        out.pop();
+    }
+    if changed {
+        Some(out)
+    } else {
+        None
+    }
+}
+
+fn transliterate_cyrillic_variant(text: &str, phonetic: bool) -> Option<String> {
+    let lower = text.to_lowercase();
+    let chars: Vec<char> = lower.chars().collect();
+    let mut out = String::new();
+    let mut changed = false;
+    let mut index = 0usize;
+    while index < chars.len() {
+        if phonetic && chars[index..].starts_with(&['а', 'й']) {
+            out.push('i');
+            changed = true;
+            index += 2;
+            continue;
+        }
+        if phonetic && chars[index] == 'с' {
+            out.push('c');
+            changed = true;
+            index += 1;
+            continue;
+        }
+        if let Some((_, latin)) = RU_EN.iter().find(|(ru, _)| *ru == chars[index]) {
+            out.push_str(latin);
+            changed = true;
+        } else {
+            out.push(chars[index]);
+        }
+        index += 1;
+    }
+    if changed {
+        Some(out)
+    } else {
+        None
+    }
+}
+
+/// Все общие правила псевдонимов для одного токена; проверять их должен
+/// вызывающий через словарь и `CorrectionIndex`, иначе появятся лишние кандидаты.
+fn alias_variants(token: &str) -> Vec<String> {
+    let lower = token.to_lowercase();
+    let mut out = BTreeSet::new();
+    for phonetic in [false, true] {
+        if let Some(value) = transliterate_latin_variant(&lower, phonetic) {
+            out.insert(value);
+        }
+        if let Some(value) = transliterate_cyrillic_variant(&lower, phonetic) {
+            out.insert(value);
+        }
+    }
+    let swapped = swap_keyboard_layout(&lower);
+    if !swapped.is_empty() {
+        out.insert(swapped);
+    }
+    out.remove(&lower);
+    out.into_iter().collect()
 }
 
 /// Кириллица → латиница по таблице `textnorm.go`.
@@ -554,27 +796,39 @@ fn best_candidate(candidates: &[Interpretation]) -> Interpretation {
         .clone()
 }
 
-/// Нормализует запрос с базовым словарём.
-pub fn normalize(raw: &str, context: Context) -> NormalizedQuery {
-    normalize_with(raw, context, &dictionary::TermDictionary::baseline())
+/// Один путь нормализации: каноническая форма и все найденные варианты.
+#[derive(Clone, Debug)]
+struct NormPath {
+    canonical: Vec<String>,
+    selected: Vec<Interpretation>,
+    alternatives: Vec<Interpretation>,
 }
 
-/// Нормализует запрос со словарём, построенным из каталога.
-pub fn normalize_with(
-    raw: &str,
+fn push_alternative(target: &mut Vec<Interpretation>, candidate: Interpretation) {
+    if candidate.confidence < MIN_ALTERNATIVE_CONFIDENCE {
+        return;
+    }
+    if target.iter().any(|existing| {
+        existing.text == candidate.text && existing.transform == candidate.transform
+    }) {
+        return;
+    }
+    target.push(candidate);
+}
+
+/// Нормализация уже размеченной строки (без генерации вариантов раскладки).
+fn normalize_tokens(
+    processed: &str,
     context: Context,
     dictionary: &dictionary::TermDictionary,
-) -> NormalizedQuery {
-    let original = raw.trim().to_string();
-    // Ограничение длины запроса перенесено из textnorm.go: 120 символов
-    // после свёртки пробелов. Исходная форма сохраняется полностью.
-    let collapsed = tokenize(&original).join(" ");
-    let processed: String = collapsed.chars().take(120).collect();
+    correction: &correction::CorrectionIndex,
+    protected_tokens: &BTreeSet<String>,
+) -> NormPath {
     let mut canonical = Vec::new();
     let mut selected = Vec::new();
     let mut alternatives = Vec::new();
 
-    for token in tokenize(&processed) {
+    for token in tokenize(processed) {
         let mut candidates = Vec::new();
         let base_confidence = if dictionary.contains(&token) {
             1.0
@@ -610,26 +864,33 @@ pub fn normalize_with(
                 confidence: 0.85,
             });
         }
-        if let Some(fixed) = fix_layout(&lower) {
+        if let Some(fixed) = fix_layout_validated(&lower, dictionary) {
             candidates.push(Interpretation {
                 text: fixed,
                 transform: Transform::KeyboardLayout,
                 confidence: 0.92,
             });
         }
-        {
+
+        // SKU, модели, единицы и технические обозначения не исправляются.
+        // Единицы (`64гб`, `300к`) сохраняются как NumberUnit/Multiplier.
+        let protected = protected_tokens.contains(&token) || is_protected_token(&token);
+        if !protected {
             let weights = EditWeights::default();
             let allowed = if lower.chars().count() >= 8 { 2.0 } else { 1.0 };
-            // Короткие токены и числа не нуждаются в исправлении опечаток:
-            // иначе `1` превращается в `1с`, а `0,3к` — в `0 3000`.
+            // Короткие токены и числа не нуждаются в исправлении опечаток.
             let typo_candidate = lower.chars().count() >= 4
                 && lower.chars().count() <= MAX_TYPO_TOKEN_CHARS
                 && !lower.chars().any(|ch| ch.is_ascii_digit());
-            for word in dictionary
-                .candidates(&lower)
-                .into_iter()
-                .filter(|_| typo_candidate)
-            {
+            let from_correction = correction.candidates(&lower);
+            // Единый индекс опечаток каталога: без ограничения на первую
+            // букву и без локального списка из 64 кандидатов.
+            let words: Vec<&str> = if from_correction.is_empty() {
+                dictionary.candidates(&lower)
+            } else {
+                from_correction
+            };
+            for word in words.into_iter().filter(|_| typo_candidate) {
                 let distance = weighted_damerau_levenshtein(&lower, word, &weights);
                 if distance > 0.0 && distance <= allowed {
                     let longest = lower.chars().count().max(word.chars().count());
@@ -641,19 +902,68 @@ pub fn normalize_with(
                     });
                 }
             }
+            if let Some(stem) = strip_inflection(&lower) {
+                candidates.push(Interpretation {
+                    text: stem,
+                    transform: Transform::Morphology,
+                    confidence: 0.8,
+                });
+            }
+            if let Some(term) = transliterate(&lower) {
+                candidates.push(Interpretation {
+                    text: term,
+                    transform: Transform::Transliteration,
+                    confidence: 0.65,
+                });
+            }
         }
-        if let Some(stem) = strip_inflection(&lower) {
-            candidates.push(Interpretation {
-                text: stem,
-                transform: Transform::Morphology,
-                confidence: 0.8,
-            });
+
+        // Общие правила псевдонимов (латиница ↔ кириллица), подтверждённые
+        // каталогом. Защищённым токенам вариант добавляется только как
+        // альтернатива: каноническое написание SKU остаётся исходным.
+        let alias_confidence = if protected { 0.45 } else { 0.8 };
+        for alias in alias_variants(&token) {
+            let lower_alias = alias.to_lowercase();
+            if dictionary.contains(&lower_alias) {
+                candidates.push(Interpretation {
+                    text: alias,
+                    transform: Transform::Transliteration,
+                    confidence: alias_confidence,
+                });
+            } else {
+                // Фонетический вариант может отличаться от каталожного на
+                // одну букву (`kasperski` → `kaspersky`): используем тот же
+                // единый индекс опечаток, а не второй словарь.
+                for term in correction.candidates(&lower_alias) {
+                    if dictionary.contains(term) {
+                        // Нечёткий псевдоним никогда не должен обгонять
+                        // точное каталожное соответствие: `Асер` → `acer`,
+                        // а не «похожий» `asus`.
+                        let distance = weighted_damerau_levenshtein(
+                            &lower_alias,
+                            term,
+                            &EditWeights::default(),
+                        ) as f32;
+                        let confidence = (alias_confidence - 0.06 * distance).max(0.36);
+                        candidates.push(Interpretation {
+                            text: term.to_string(),
+                            transform: Transform::Transliteration,
+                            confidence,
+                        });
+                    }
+                }
+            }
         }
-        if let Some(term) = transliterate(&lower) {
-            candidates.push(Interpretation {
-                text: term,
-                transform: Transform::Transliteration,
-                confidence: 0.65,
+
+        if protected {
+            candidates.retain(|item| {
+                matches!(
+                    item.transform,
+                    Transform::Original
+                        | Transform::NumberUnit
+                        | Transform::Multiplier
+                        | Transform::Transliteration
+                )
             });
         }
 
@@ -661,23 +971,151 @@ pub fn normalize_with(
         canonical.push(chosen.text.clone());
         selected.push(chosen.clone());
         for candidate in candidates {
-            if candidate == chosen || candidate.confidence < MIN_ALTERNATIVE_CONFIDENCE {
+            if candidate == chosen {
                 continue;
             }
-            if alternatives.iter().any(|existing: &Interpretation| {
-                existing.text == candidate.text && existing.transform == candidate.transform
-            }) {
-                continue;
-            }
-            alternatives.push(candidate);
+            push_alternative(&mut alternatives, candidate);
         }
     }
 
-    NormalizedQuery {
-        original,
-        canonical: canonical.join(" "),
+    NormPath {
+        canonical,
         selected,
         alternatives,
+    }
+}
+
+/// Чем больше токенов подтверждено каталогом, тем правдоподобнее путь.
+fn path_score(path: &NormPath, dictionary: &dictionary::TermDictionary) -> usize {
+    path.selected
+        .iter()
+        .map(|item| match item.transform {
+            // Числа с единицами уже нормализованы и не должны проигрывать
+            // варианту, который просто не тронул защищённый токен (`0,3к`).
+            Transform::NumberUnit | Transform::Multiplier => 2,
+            Transform::Original | Transform::Casefold => {
+                if is_protected_token(&item.text) || term_supported_exact(&item.text, dictionary) {
+                    2
+                } else {
+                    0
+                }
+            }
+            _ => 1,
+        })
+        .sum()
+}
+
+/// Нормализует запрос с базовым словарём (совместимый публичный API).
+pub fn normalize(raw: &str, context: Context) -> NormalizedQuery {
+    normalize_with_index(
+        raw,
+        context,
+        &dictionary::TermDictionary::baseline(),
+        &correction::CorrectionIndex::default(),
+    )
+}
+
+/// Нормализует запрос со словарём, построенным из каталога (совместимый API).
+pub fn normalize_with(
+    raw: &str,
+    context: Context,
+    dictionary: &dictionary::TermDictionary,
+) -> NormalizedQuery {
+    normalize_with_index(
+        raw,
+        context,
+        dictionary,
+        &correction::CorrectionIndex::default(),
+    )
+}
+
+/// Полный контур: каталожный словарь + единый `CorrectionIndex`.
+/// Варианты раскладки строятся из исходной строки **до** токенизации;
+/// исходная интерпретация всегда сохраняется среди альтернатив.
+pub fn normalize_with_index(
+    raw: &str,
+    context: Context,
+    dictionary: &dictionary::TermDictionary,
+    correction: &correction::CorrectionIndex,
+) -> NormalizedQuery {
+    let original = raw.trim().to_string();
+    // Ограничение длины запроса перенесено из textnorm.go: 120 символов
+    // после свёртки пробелов. Исходная форма сохраняется полностью.
+    let collapsed = tokenize(&original).join(" ");
+    let processed: String = collapsed.chars().take(120).collect();
+    // Защита действует на исходные фрагменты: `SYS-621P-TRT` токенизируется
+    // в три слова, но все они принадлежат одному SKU и не исправляются.
+    let protected_tokens: BTreeSet<String> = protected_spans(&original)
+        .iter()
+        .flat_map(|(begin, end)| tokenize(&original[*begin..*end]))
+        .collect();
+
+    let mut best = normalize_tokens(
+        &processed,
+        context,
+        dictionary,
+        correction,
+        &protected_tokens,
+    );
+    let mut alternatives = best.alternatives.clone();
+
+    for direction in [LayoutDirection::EnToRu, LayoutDirection::RuToEn] {
+        let Some(variant_raw) = layout_variant(&original, direction) else {
+            continue;
+        };
+        let variant_collapsed = tokenize(&variant_raw).join(" ");
+        let variant_processed: String = variant_collapsed.chars().take(120).collect();
+        if variant_processed == processed {
+            continue;
+        }
+        let variant = normalize_tokens(
+            &variant_processed,
+            context,
+            dictionary,
+            correction,
+            &protected_tokens,
+        );
+        let variant_score = path_score(&variant, dictionary);
+        let variant_wins = variant_score > path_score(&best, dictionary);
+        // Вариант другой раскладки сохраняется всегда; без подтверждения
+        // каталогом он получает пониженную уверенность.
+        let variant_confidence = if variant_score > 0 { 0.92 } else { 0.5 };
+        for token in &variant.canonical {
+            push_alternative(
+                &mut alternatives,
+                Interpretation {
+                    text: token.clone(),
+                    transform: Transform::KeyboardLayout,
+                    confidence: variant_confidence,
+                },
+            );
+        }
+        for candidate in &variant.alternatives {
+            push_alternative(&mut alternatives, candidate.clone());
+        }
+        if variant_wins {
+            best = variant;
+        }
+    }
+
+    // Исходная форма обязана остаться рядом с исправленной.
+    for token in tokenize(&processed) {
+        push_alternative(
+            &mut alternatives,
+            Interpretation {
+                text: token,
+                transform: Transform::Original,
+                confidence: 0.5,
+            },
+        );
+    }
+    best.alternatives = alternatives;
+
+    NormalizedQuery {
+        original,
+        canonical: best.canonical.join(" "),
+        selected: best.selected,
+        alternatives: best.alternatives,
     }
 }
 
@@ -703,5 +1141,19 @@ mod tests {
     fn layout_mapping() {
         assert_eq!(fix_layout("cthdth"), Some("сервер".to_string()));
         assert_eq!(fix_layout("serwer"), None);
+    }
+
+    #[test]
+    fn punctuation_keys_survive_layout_variant() {
+        assert_eq!(swap_keyboard_layout(","), "б");
+        assert_eq!(swap_keyboard_layout("."), "ю");
+        assert_eq!(swap_keyboard_layout(";"), "ж");
+        // «ш» находится на физической клавише `i`, а не на `;`.
+        assert_eq!(swap_keyboard_layout("i"), "ш");
+        assert_eq!(swap_keyboard_layout("yjene,er"), "ноутубук");
+        assert_eq!(
+            layout_variant("yjen,er", LayoutDirection::EnToRu),
+            Some("ноутбук".to_string())
+        );
     }
 }

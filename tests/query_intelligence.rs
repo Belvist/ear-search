@@ -658,3 +658,287 @@ fn all_violating_candidates_never_become_results() {
     );
     std::fs::remove_file(&excluded).unwrap();
 }
+
+/// Каталог в форме реального фида: путь категории и `product_type` важнее
+/// точной фразы в заголовке.
+fn recall_catalogue() -> Vec<Document> {
+    vec![
+        Document {
+            id: 1,
+            title: "Модуль памяти SODIMM DDR4 8 ГБ".to_string(),
+            sku: "CT8G4SFD824A".to_string(),
+            description: "память для ноутбука".to_string(),
+            category: "Комплектующие / Оперативная память".to_string(),
+            attributes: vec![
+                text("product_type", "Component"),
+                text(
+                    "category_path",
+                    "Комплектующие / Оперативная память / Для ноутбуков",
+                ),
+                text("Тип памяти", "DDR4"),
+                text("Форм-фактор", "SODIMM"),
+                text("vendor", "Crucial"),
+                text("compatible_with", "ноутбук"),
+                number("price", 5000.0, "RUB"),
+            ],
+        },
+        Document {
+            id: 2,
+            title: "Плашка DDR4 16 ГБ DIMM".to_string(),
+            sku: "KVR16-2".to_string(),
+            description: String::new(),
+            category: "Комплектующие / Оперативная память".to_string(),
+            attributes: vec![
+                text("product_type", "Component"),
+                text("category_path", "Комплектующие / Оперативная память / DIMM"),
+                text("Тип памяти", "DDR4"),
+                text("vendor", "Kingston"),
+                number("price", 7000.0, "RUB"),
+            ],
+        },
+        Document {
+            id: 3,
+            title: "Модуль памяти DDR5 32 ГБ".to_string(),
+            sku: "KVR32-5".to_string(),
+            description: String::new(),
+            category: "Комплектующие / Оперативная память".to_string(),
+            attributes: vec![
+                text("product_type", "Component"),
+                text("category_path", "Комплектующие / Оперативная память / DDR5"),
+                text("Тип памяти", "DDR5"),
+                text("vendor", "Kingston"),
+                number("price", 12000.0, "RUB"),
+            ],
+        },
+        Document {
+            id: 4,
+            title: "FQC-10572 Windows Server".to_string(),
+            sku: "FQC-10572".to_string(),
+            description: String::new(),
+            category: "Операционные системы".to_string(),
+            attributes: vec![
+                text("product_type", "Software"),
+                text("category_path", "ПО / Операционные системы"),
+                text("vendor", "Microsoft"),
+                number("price", 30000.0, "RUB"),
+            ],
+        },
+        Document {
+            id: 5,
+            title: "Антивирус Kaspersky".to_string(),
+            sku: "KL1962RDAFS".to_string(),
+            description: "защита дома".to_string(),
+            category: "Антивирусы".to_string(),
+            attributes: vec![
+                text("product_type", "Software"),
+                text("category_path", "Программное обеспечение / Антивирусы"),
+                text("vendor", "Kaspersky"),
+                number("price", 2000.0, "RUB"),
+            ],
+        },
+        Document {
+            id: 6,
+            title: "ThinkPad T14".to_string(),
+            sku: "LNV-T14".to_string(),
+            description: String::new(),
+            category: "Компьютеры".to_string(),
+            attributes: vec![
+                text("product_type", "Hardware"),
+                text("category_path", "Ноутбуки / Бизнес"),
+                text("vendor", "Lenovo"),
+                number("price", 90000.0, "RUB"),
+            ],
+        },
+        Document {
+            id: 7,
+            title: "Точка доступа Wi-Fi TP-LINK".to_string(),
+            sku: "CPE510".to_string(),
+            description: "беспроводная сеть".to_string(),
+            category: "Сетевое оборудование / Точки доступа".to_string(),
+            attributes: vec![
+                text("product_type", "Network"),
+                text("category_path", "Сетевое оборудование / Точки доступа"),
+                text("vendor", "TP-LINK"),
+                number("price", 6000.0, "RUB"),
+            ],
+        },
+        Document {
+            id: 8,
+            title: "M.2 1 ТБ".to_string(),
+            sku: "SA400S37".to_string(),
+            description: String::new(),
+            category: "SSD-накопители".to_string(),
+            attributes: vec![
+                text("product_type", "Component"),
+                text("category_path", "Накопители / М.2"),
+                text("vendor", "Kingston"),
+                number("price", 9000.0, "RUB"),
+            ],
+        },
+        Document {
+            id: 10,
+            title: "Память DDR4 32 ГБ".to_string(),
+            sku: "PSD432-10".to_string(),
+            description: String::new(),
+            category: "Оперативная память".to_string(),
+            attributes: vec![
+                text("product_type", "Component"),
+                text("category_path", "Комплектующие / Оперативная память"),
+                text("Тип памяти", "DDR4"),
+                text("vendor", "Patriot"),
+                number("price", 11000.0, "RUB"),
+            ],
+        },
+        Document {
+            id: 9,
+            title: "ИБП 1500 VA".to_string(),
+            sku: "SMX1500RMI2U".to_string(),
+            description: "источник бесперебойного питания".to_string(),
+            category: "Серверы и опции / Источники бесперебойного питания".to_string(),
+            attributes: vec![
+                text("product_type", "Hardware"),
+                text(
+                    "category_path",
+                    "Серверы и опции / Источники бесперебойного питания",
+                ),
+                text("vendor", "APC"),
+                text("Мощность", "1500VA"),
+                number("price", 25000.0, "RUB"),
+            ],
+        },
+    ]
+}
+
+fn recall_engine(name: &str) -> (PathBuf, SearchEngine) {
+    let path = scratch(name);
+    let engine = SearchEngine::open_or_build(&path, recall_catalogue()).unwrap();
+    (path, engine)
+}
+
+#[test]
+fn laptop_memory_query_recovers_ddr4_sodimm_without_literal_phrase() {
+    let (path, engine) = recall_engine("recall-memory");
+    let hits =
+        engine.search_diverse_ranked("оперативка для ноутбука ddr4", Context::default(), 4, 10);
+    let ids: Vec<u64> = hits.iter().map(|hit| hit.doc_id).collect();
+    assert_eq!(hits.first().map(|hit| hit.doc_id), Some(1), "hits: {ids:?}");
+    assert!(
+        ids.contains(&1),
+        "laptop DDR4 memory must be found: {ids:?}"
+    );
+    assert!(!ids.contains(&3), "DDR5 must stay hard: {ids:?}");
+    assert!(
+        !ids.contains(&6),
+        "purpose must not become the product: {ids:?}"
+    );
+    assert!(
+        !ids.contains(&4),
+        "unrelated software must not be added: {ids:?}"
+    );
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn os_query_recovers_operating_system_by_category() {
+    let (path, engine) = recall_engine("recall-os");
+    let hits = engine.search_diverse_ranked("ОС для сервера", Context::default(), 4, 10);
+    let ids: Vec<u64> = hits.iter().map(|hit| hit.doc_id).collect();
+    assert_eq!(hits.first().map(|hit| hit.doc_id), Some(4), "hits: {ids:?}");
+    assert!(!ids.contains(&1), "memory is not an OS: {ids:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn antivirus_query_recovers_software_by_category() {
+    let (path, engine) = recall_engine("recall-antivirus");
+    for query in ["антивирус для дома", "антивирусная защита для сервера"]
+    {
+        let hits = engine.search_diverse_ranked(query, Context::default(), 4, 10);
+        let ids: Vec<u64> = hits.iter().map(|hit| hit.doc_id).collect();
+        assert_eq!(
+            hits.first().map(|hit| hit.doc_id),
+            Some(5),
+            "{query}: {ids:?}"
+        );
+        assert!(!ids.contains(&1), "memory is not antivirus: {ids:?}");
+        assert!(!ids.contains(&9), "UPS is not antivirus: {ids:?}");
+    }
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn laptop_query_recovers_laptop_by_category_path() {
+    let (path, engine) = recall_engine("recall-laptop");
+    let hits = engine.search_diverse_ranked("лаптоп lenovo", Context::default(), 4, 10);
+    let ids: Vec<u64> = hits.iter().map(|hit| hit.doc_id).collect();
+    assert_eq!(hits.first().map(|hit| hit.doc_id), Some(6), "hits: {ids:?}");
+    assert!(!ids.contains(&2), "desktop memory is not a laptop: {ids:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn network_query_recovers_access_point_without_wifi_word() {
+    let (path, engine) = recall_engine("recall-network");
+    let hits = engine.search_diverse_ranked("точки доступа вайфай", Context::default(), 4, 10);
+    let ids: Vec<u64> = hits.iter().map(|hit| hit.doc_id).collect();
+    assert_eq!(hits.first().map(|hit| hit.doc_id), Some(7), "hits: {ids:?}");
+    assert!(!ids.contains(&9), "UPS is not a network device: {ids:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn storage_query_recovers_ssd_by_component_class() {
+    let (path, engine) = recall_engine("recall-storage");
+    let hits = engine.search_diverse_ranked("накопитель nvme m.2", Context::default(), 4, 10);
+    let ids: Vec<u64> = hits.iter().map(|hit| hit.doc_id).collect();
+    assert_eq!(hits.first().map(|hit| hit.doc_id), Some(8), "hits: {ids:?}");
+    assert!(!ids.contains(&1), "memory is not a storage device: {ids:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn ups_query_recovers_power_device_without_literal_ups() {
+    let (path, engine) = recall_engine("recall-ups");
+    let hits = engine.search_diverse_ranked("ups 1500va", Context::default(), 4, 10);
+    let ids: Vec<u64> = hits.iter().map(|hit| hit.doc_id).collect();
+    assert_eq!(hits.first().map(|hit| hit.doc_id), Some(9), "hits: {ids:?}");
+    assert!(!ids.contains(&1), "memory is not a UPS: {ids:?}");
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn confirmed_class_match_keeps_all_hard_constraints() {
+    let (path, engine) = recall_engine("recall-constraints");
+    let ddr4 =
+        engine.search_diverse_ranked("оперативка для ноутбука ddr4", Context::default(), 10, 10);
+    assert!(
+        ddr4.iter()
+            .all(|hit| hit.doc_id == 1 || hit.doc_id == 2 || hit.doc_id == 10),
+        "unexpected DDR4 results: {ddr4:?}"
+    );
+    let laptop =
+        engine.search_diverse_ranked("лаптоп lenovo не thinkpad", Context::default(), 10, 10);
+    assert!(laptop.is_empty(), "exclusion leaked: {laptop:?}");
+    let price = engine.search_diverse_ranked(
+        "оперативка для ноутбука до 6000 руб",
+        Context::default(),
+        10,
+        10,
+    );
+    assert!(
+        price.iter().all(|hit| hit.doc_id == 1),
+        "price constraint leaked: {price:?}"
+    );
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn cyrillic_ddr_query_recovers_memory_by_attribute() {
+    let (path, engine) = recall_engine("recall-cyrillic-ddr");
+    let hits = engine.search_diverse_ranked("патриот ддр4 32", Context::default(), 4, 10);
+    let ids: Vec<u64> = hits.iter().map(|hit| hit.doc_id).collect();
+    assert!(ids.contains(&10), "DDR4 memory must be found: {ids:?}");
+    assert!(!ids.contains(&3), "DDR5 must stay hard: {ids:?}");
+    assert!(!ids.contains(&5), "software is not memory: {ids:?}");
+    std::fs::remove_file(&path).unwrap();
+}

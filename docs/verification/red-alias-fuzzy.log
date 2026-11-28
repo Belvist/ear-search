@@ -1,0 +1,23 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.34s
+     Running tests/language_goldens.rs (target/debug/build/ear-search/ff712c6f97bf0f37/out/language_goldens-ff712c6f97bf0f37)
+
+running 1 test
+test fuzzy_alias_never_outranks_exact_catalogue_alias ... FAILED
+
+failures:
+
+---- fuzzy_alias_never_outranks_exact_catalogue_alias stdout ----
+
+thread 'fuzzy_alias_never_outranks_exact_catalogue_alias' (48571762) panicked at tests/language_goldens.rs:377:5:
+selected=["asus"], canonical=asus
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    fuzzy_alias_never_outranks_exact_catalogue_alias
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test language_goldens`
+EXIT=101

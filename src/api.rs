@@ -2,12 +2,14 @@
 
 use crate::analytics::{AnalyticsStore, SearchEvent};
 use crate::compiler::ast::{
-    CompiledQuery, ExecutionPlan, Method, QueryExpr, QueryInterpretation, RelationQuery,
-    RelationType,
+    CompiledQuery, ExecutionPlan, Method, QueryExpr, QueryInterpretation, Range, RelationQuery,
+    RelationType, Value,
 };
 use crate::compiler::compile as compile_query;
-use crate::compiler::constraints::{document_satisfies, extract_constraints};
-use crate::compiler::intent::{intent_accepts, resolve_intent, ProductIntent};
+use crate::compiler::constraints::{document_satisfies, extract_constraints_indexed};
+use crate::compiler::intent::{
+    intent_accepts, resolve_intent_indexed, IntentResolution, ProductIntent,
+};
 use crate::document::{self, documents_fingerprint, Document};
 use crate::execution::daat::{
     search_bounded_with_stats, search_daat_with_stats, DaatMode, DaatStats,
@@ -106,6 +108,347 @@ pub struct SearchEngine {
     id_to_index: HashMap<u64, usize>,
     prefix_index: ProductPrefixIndex,
     analytics: AnalyticsStore,
+}
+
+/// Служебные слова разделяют товарное понятие и назначение. Назначение —
+/// подсказка к совместимости, но не обязательное слово в названии товара.
+const PURPOSE_WORDS: &[&str] = &["для", "под", "купить", "for"];
+
+/// Разложение запроса для восстановления полноты: объект, назначение,
+/// понятия товара и характеристики. Класс объекта подтверждается индексами,
+/// а не одной широкой anchor-фразой.
+struct RecallParts {
+    object: ProductIntent,
+    alternatives: Vec<ProductIntent>,
+    concept_terms: Vec<String>,
+    purpose_terms: Vec<String>,
+}
+
+/// Небольшие синонимы, которые не меняют ядро языка, но позволяют обратиться
+/// к существующим posting lists и категориям вместо случайного anchor-запроса.
+fn recall_aliases(token: &str) -> &'static [&'static str] {
+    match token {
+        "оперативка" => &["память"],
+        "лаптоп" | "ноут" => &["ноутбук"],
+        "вайфай" => &["wifi", "точк доступа"],
+        "wins" => &["windows"],
+        "1s" => &["1с"],
+        "ups" => &["ибп"],
+        "ддр4" => &["ddr4"],
+        "ддр5" => &["ddr5"],
+        "накопитель" => &["накопител"],
+        _ => &[],
+    }
+}
+
+/// Слова, по которым класс товара определяется, когда `resolve_intent`
+/// не распознал объект (опечатка, сленг, кириллический DDR и т.п.).
+fn intent_from_query_tokens(tokens: &[String]) -> ProductIntent {
+    const RULES: &[(ProductIntent, &[&str])] = &[
+        (
+            ProductIntent::ServerSoftware,
+            &["операционн", "server software"],
+        ),
+        (
+            ProductIntent::Software,
+            &[
+                "антивирус",
+                "windows",
+                "wins",
+                "office",
+                "1s",
+                "1с",
+                "vmware",
+                "sql",
+            ],
+        ),
+        (
+            ProductIntent::Memory,
+            &["оператив", "памят", "ram", "dimm", "sodimm", "ддр"],
+        ),
+        (
+            ProductIntent::Network,
+            &[
+                "точк доступа",
+                "вайфай",
+                "wifi",
+                "роутер",
+                "коммутатор",
+                "сетевое оборудован",
+                "d-link",
+                "tp-link",
+            ],
+        ),
+        (
+            ProductIntent::Workstation,
+            &["ноутбук", "лаптоп", "laptop", "рабочая станция"],
+        ),
+        (
+            ProductIntent::Component,
+            &["накопител", "ssd", "hdd", "диск", "nvme"],
+        ),
+        (ProductIntent::PhysicalServer, &["сервер", "server"]),
+        (ProductIntent::ServerRack, &["стойк", "rack"]),
+        (ProductIntent::License, &["лицензи", "license"]),
+        (ProductIntent::Service, &["услуг", "сервис"]),
+    ];
+    let folded: Vec<String> = tokens
+        .iter()
+        .flat_map(|token| {
+            let mut values = vec![fold_name(token)];
+            values.extend(recall_aliases(token).iter().map(|alias| alias.to_string()));
+            values
+        })
+        .collect();
+    let text = folded.join(" ");
+    for (intent, keywords) in RULES {
+        if keywords.iter().any(|keyword| text.contains(keyword)) {
+            return *intent;
+        }
+    }
+    ProductIntent::Unknown
+}
+
+/// Слова классов в категории и пути категории. Основа (стем), а не точная
+/// форма: «память»/«памяти», «ноутбук»/«ноутбуки».
+fn class_keywords(intent: ProductIntent) -> &'static [&'static str] {
+    match intent {
+        ProductIntent::PhysicalServer => &["сервер", "server"],
+        ProductIntent::ServerSoftware => &["операционн", "серверное по", "server software"],
+        ProductIntent::ServerRack => &["стойк", "шасси", "rack"],
+        ProductIntent::Memory => &["памят", "оператив", "ram", "dimm", "sodimm"],
+        ProductIntent::Component => &[
+            "комплектующ",
+            "компонент",
+            "накопител",
+            "ssd",
+            "hdd",
+            "диск",
+            "процессор",
+            "ибп",
+            "бесперебойн",
+        ],
+        ProductIntent::Network => &[
+            "сетевое оборудован",
+            "роутер",
+            "коммутатор",
+            "маршрутизатор",
+            "точк доступа",
+            "wifi",
+        ],
+        ProductIntent::Workstation => {
+            &["ноутбук", "лаптоп", "laptop", "рабочая станция", "настольн"]
+        }
+        ProductIntent::License => &["лицензи", "license", "активац", "подписк"],
+        ProductIntent::Software => &[
+            "программ",
+            "софт",
+            "software",
+            "антивирус",
+            "windows",
+            "office",
+            "1с",
+            "vmware",
+        ],
+        ProductIntent::Service => &["услуг", "сервис", "поддержк", "service"],
+        ProductIntent::Unknown => &[],
+    }
+}
+
+/// `product_type` из реального фида: широкий Hardware/Component/Software,
+/// поэтому класс подтверждается вместе с категорией и характеристиками.
+fn class_product_types(intent: ProductIntent) -> &'static [&'static str] {
+    match intent {
+        ProductIntent::PhysicalServer => &["Hardware", "PhysicalServer"],
+        ProductIntent::ServerSoftware => &["Software", "ServerSoftware"],
+        ProductIntent::ServerRack => &["ServerRack", "Component"],
+        ProductIntent::Memory => &["Component", "Memory"],
+        ProductIntent::Component => &["Component"],
+        ProductIntent::Network => &["Network"],
+        ProductIntent::Workstation => &["Hardware", "Workstation"],
+        ProductIntent::License => &["Software", "License"],
+        ProductIntent::Software => &["Software"],
+        ProductIntent::Service => &["Service"],
+        ProductIntent::Unknown => &[],
+    }
+}
+
+/// Все токены доступных интерпретаций запроса: исходные, канонические и
+/// уверенные альтернативы language-слоя плюс локальные синонимы классов.
+fn recall_terms(
+    text: &str,
+    dictionary: &TermDictionary,
+    correction: &CorrectionIndex,
+) -> Vec<String> {
+    let normalized =
+        language::normalize_with_index(text, Context::default(), dictionary, correction);
+    let mut result = Vec::new();
+    for term in document::tokenize(text)
+        .into_iter()
+        .chain(document::tokenize(&normalized.canonical))
+    {
+        if !result.contains(&term) {
+            result.push(term);
+        }
+    }
+    for alternative in &normalized.alternatives {
+        if alternative.confidence < MIN_ALTERNATIVE_CONFIDENCE {
+            continue;
+        }
+        for term in document::tokenize(&alternative.text) {
+            if !result.contains(&term) {
+                result.push(term);
+            }
+        }
+    }
+    let aliases: Vec<String> = result
+        .iter()
+        .flat_map(|token| {
+            recall_aliases(token)
+                .iter()
+                .map(|alias| (*alias).to_string())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    for term in aliases {
+        if !result.contains(&term) {
+            result.push(term);
+        }
+    }
+    result
+}
+
+fn decompose_for_recall(
+    raw: &str,
+    intent: &IntentResolution,
+    dictionary: &TermDictionary,
+    correction: &CorrectionIndex,
+) -> RecallParts {
+    let tokens = document::tokenize(raw);
+    let separator = tokens
+        .iter()
+        .position(|token| PURPOSE_WORDS.contains(&token.as_str()));
+    let (head, purpose) = match separator {
+        Some(position) => (
+            tokens[..position].join(" "),
+            tokens[position + 1..].join(" "),
+        ),
+        None => (raw.to_string(), String::new()),
+    };
+    let head_intent = resolve_intent_indexed(&head, dictionary, correction);
+    // «Оперативка для ноутбука» — память с назначением, а не ноутбук.
+    // Пока не найден объект до служебного слова, первичный класс берём из
+    // головы запроса; назначение остаётся только мягким признаком.
+    let object = if head_intent.primary != ProductIntent::Unknown {
+        head_intent.primary
+    } else {
+        intent.primary
+    };
+    let (alternatives, concept_source) =
+        if head_intent.primary != ProductIntent::Unknown && separator.is_some() {
+            (head_intent.alternative_intents.clone(), head.as_str())
+        } else {
+            (intent.alternative_intents.clone(), raw)
+        };
+    let object = if object == ProductIntent::Unknown {
+        intent_from_query_tokens(&recall_terms(concept_source, dictionary, correction))
+    } else {
+        object
+    };
+    RecallParts {
+        object,
+        alternatives,
+        concept_terms: recall_terms(concept_source, dictionary, correction),
+        purpose_terms: if purpose.is_empty() {
+            Vec::new()
+        } else {
+            recall_terms(&purpose, dictionary, correction)
+        },
+    }
+}
+
+/// Отличительное понятие товара: если буквального совпадения нет, класс
+/// считается подтверждённым только при улике именно этого понятия, а не
+/// просто широкого класса (Component включает и память, и накопители).
+fn required_concept_terms(terms: &[String]) -> Option<&'static [&'static str]> {
+    let text = terms.join(" ");
+    if text.contains("антивирус") {
+        return Some(&["антивирус"]);
+    }
+    if text.contains("накопител") || text.contains("nvme") || text.contains("ssd") {
+        return Some(&["накопител", "ssd", "nvme", "диск", "m.2"]);
+    }
+    if text.contains("оператив")
+        || text.contains("памят")
+        || text.contains("ram")
+        || text.contains("dimm")
+        || text.contains("sodimm")
+    {
+        return Some(&["памят", "оператив", "ram", "dimm", "sodimm"]);
+    }
+    if text.contains("ноутбук") || text.contains("лаптоп") || text.contains("laptop") {
+        return Some(&["ноутбук", "лаптоп", "laptop"]);
+    }
+    if text.contains("точк доступа") || text.contains("вайфай") || text.contains("wifi")
+    {
+        return Some(&[
+            "точк доступа",
+            "wifi",
+            "вайфай",
+            "роутер",
+            "коммутатор",
+            "сетевое оборудован",
+        ]);
+    }
+    if text.contains("ибп") || text.contains("ups") {
+        return Some(&["ибп", "бесперебойн", "ups"]);
+    }
+    if text.contains("операционн") {
+        return Some(&["операционн", "server software"]);
+    }
+    None
+}
+
+/// Текстовый источник для подтверждения понятия: заголовок, категория,
+/// путь категории и все текстовые атрибуты товара.
+fn document_concept_text(document: &Document) -> String {
+    let mut text = format!(
+        "{} {} {} {}",
+        fold_name(&document.title),
+        fold_name(&document.sku),
+        fold_name(&document.description),
+        fold_name(&document.category)
+    );
+    for (key, value) in &document.attributes {
+        text.push(' ');
+        text.push_str(&fold_name(key));
+        if let document::AttributeValue::Text(value) = value {
+            text.push(' ');
+            text.push_str(&fold_name(value));
+        }
+    }
+    text
+}
+
+fn push_recall_hits(
+    pool: &mut Vec<Hit>,
+    present: &mut HashSet<u64>,
+    indices: &[u32],
+    score: f32,
+    doc_ids: &[u64],
+    cap: usize,
+) {
+    for &index in indices {
+        if pool.len() >= cap {
+            break;
+        }
+        let Some(&doc_id) = doc_ids.get(index as usize) else {
+            continue;
+        };
+        if present.insert(doc_id) {
+            pool.push(Hit { doc_id, score });
+        }
+    }
 }
 
 impl SearchEngine {
@@ -209,7 +552,8 @@ impl SearchEngine {
         let compiled = self.compile(raw_query, context);
         // Один вызов компилятора: кандидаты и объяснения из одного AST.
         let (hits, _) = self.search_compiled_impl(&compiled, k, None);
-        let normalized = language::normalize_with(raw_query, context, &self.dictionary);
+        let normalized =
+            language::normalize_with_index(raw_query, context, &self.dictionary, &self.correction);
         let terms = document::tokenize(&normalized.canonical);
         // Кандидаты приходят из разных интерпретаций: используем агрегат,
         // чтобы не приписывать всем хитам cost/confidence первой из них.
@@ -295,28 +639,24 @@ impl SearchEngine {
         if k == 0 || max_per_group == 0 {
             return Vec::new();
         }
-        let intent = resolve_intent(raw_query);
-        let constraints = extract_constraints(raw_query);
-        let mut pool = self.search_intelligent_k(raw_query, context, k.saturating_mul(12).max(80));
-        // Синонимы («сервак» → сервер) расширяют предметное намерение через
-        // товарный prefix-индекс, а не заменой запроса случайной фразой.
+        let intent = resolve_intent_indexed(raw_query, &self.dictionary, &self.correction);
+        let constraints =
+            extract_constraints_indexed(raw_query, &self.dictionary, &self.correction);
+        let limit = k.saturating_mul(12).max(80);
+        let cap = limit.saturating_mul(4);
+        let mut pool = self.search_intelligent_k(raw_query, context, limit);
+        let literal_found = !pool.is_empty();
+        let parts = decompose_for_recall(raw_query, &intent, &self.dictionary, &self.correction);
+        let concept_required = if literal_found {
+            None
+        } else {
+            required_concept_terms(&parts.concept_terms)
+        };
+        let mut present: HashSet<u64> = pool.iter().map(|hit| hit.doc_id).collect();
+
+        // Синонимы («сервак» → сервер) остаются через товарный prefix-индекс,
+        // но больше не требуют широкой anchor-фразы в запросе.
         if intent.primary != ProductIntent::Unknown {
-            let anchor = match intent.primary {
-                ProductIntent::PhysicalServer => Some("сервер"),
-                ProductIntent::ServerSoftware => Some("программное обеспечение"),
-                ProductIntent::Memory => Some("память"),
-                ProductIntent::Component => Some("комплектующие"),
-                ProductIntent::Network => Some("роутер"),
-                _ => None,
-            };
-            if let Some(anchor) = anchor {
-                for hit in self.search_intelligent_k(anchor, context, k.saturating_mul(12).max(80))
-                {
-                    pool.push(hit);
-                }
-            }
-            let mut present: std::collections::HashSet<u64> =
-                pool.iter().map(|hit| hit.doc_id).collect();
             for suggestion in self.prefix_index.suggest(raw_query, k.saturating_mul(3)) {
                 for doc_id in suggestion.doc_ids {
                     if present.insert(doc_id) {
@@ -326,6 +666,151 @@ impl SearchEngine {
                         break;
                     }
                 }
+            }
+        }
+
+        // Нет буквального текстового совпадения — переходим к подтверждённому
+        // предметному совпадению. Все три источника работают вместе: posting
+        // lists дают текстовую улику, категория — класс товара, атрибуты —
+        // жёсткую характеристику. Каждый кандидат всё равно проходит
+        // intent_accepts + document_satisfies ниже.
+        let mut purpose_ids: HashSet<u64> = HashSet::new();
+        if !literal_found {
+            let mut terms: Vec<String> = Vec::new();
+            for term in &parts.concept_terms {
+                if term.chars().count() < 3 || term.chars().all(|ch| ch.is_ascii_digit()) {
+                    continue;
+                }
+                if !terms.contains(term) {
+                    terms.push(term.clone());
+                }
+            }
+            for term in &terms {
+                let mut lookup = vec![term.clone()];
+                lookup.extend(
+                    self.index
+                        .terms_with_prefix_limited(term, 8)
+                        .into_iter()
+                        .map(str::to_owned),
+                );
+                let indices = self.index.union_term_lists(&lookup);
+                push_recall_hits(
+                    &mut pool,
+                    &mut present,
+                    &indices,
+                    0.05,
+                    self.index.doc_ids(),
+                    cap,
+                );
+
+                for suggestion in self.prefix_index.suggest(term, 8) {
+                    for doc_id in suggestion.doc_ids {
+                        if pool.len() >= cap {
+                            break;
+                        }
+                        if present.insert(doc_id) {
+                            pool.push(Hit { doc_id, score: 0.1 });
+                        }
+                    }
+                }
+            }
+            let categories: Vec<String> = self
+                .category_index
+                .categories()
+                .filter(|category| {
+                    let folded = fold_name(category);
+                    class_keywords(parts.object)
+                        .iter()
+                        .any(|keyword| folded.contains(keyword))
+                })
+                .map(str::to_owned)
+                .collect();
+            push_recall_hits(
+                &mut pool,
+                &mut present,
+                &self.category_index.matches(&categories),
+                0.05,
+                self.index.doc_ids(),
+                cap,
+            );
+            for kind in class_product_types(parts.object) {
+                let indices = self
+                    .attribute_index
+                    .equals("product_type", &Value::Text(kind.to_string()));
+                push_recall_hits(
+                    &mut pool,
+                    &mut present,
+                    &indices,
+                    0.05,
+                    self.index.doc_ids(),
+                    cap,
+                );
+            }
+            if let Some(memory) = &constraints.memory_type {
+                for key in ["Тип памяти", "memory_type", "memory"] {
+                    let indices = self
+                        .attribute_index
+                        .equals(key, &Value::Text(memory.clone()));
+                    push_recall_hits(
+                        &mut pool,
+                        &mut present,
+                        &indices,
+                        0.05,
+                        self.index.doc_ids(),
+                        cap,
+                    );
+                }
+            }
+            if let Some(gb) = constraints.memory_gb {
+                let indices = self
+                    .attribute_index
+                    .in_range("memory", &Range { min: gb, max: gb });
+                push_recall_hits(
+                    &mut pool,
+                    &mut present,
+                    &indices,
+                    0.05,
+                    self.index.doc_ids(),
+                    cap,
+                );
+            }
+            if let Some(brand) = constraints.brand.as_ref().or(intent.brand.as_ref()) {
+                for key in ["vendor", "brand", "производитель"] {
+                    let indices = self
+                        .attribute_index
+                        .equals(key, &Value::Text(brand.clone()));
+                    push_recall_hits(
+                        &mut pool,
+                        &mut present,
+                        &indices,
+                        0.05,
+                        self.index.doc_ids(),
+                        cap,
+                    );
+                }
+            }
+        }
+
+        // Назначение («для ноутбука», «для дома») — мягкая улика совместимости:
+        // оно повышает ранг, но не требуется ни в названии, ни как фильтр.
+        for term in &parts.purpose_terms {
+            if term.chars().count() < 4 || term.chars().any(|ch| ch.is_ascii_digit()) {
+                continue;
+            }
+            let mut lookup = vec![term.clone()];
+            lookup.extend(
+                self.index
+                    .terms_with_prefix_limited(term, 8)
+                    .into_iter()
+                    .map(str::to_owned),
+            );
+            for index in self.index.union_term_lists(&lookup) {
+                if let Some(&doc_id) = self.index.doc_ids().get(index as usize) {
+                    purpose_ids.insert(doc_id);
+                }
+            }
+            for suggestion in self.prefix_index.suggest(term, 8) {
+                purpose_ids.extend(suggestion.doc_ids);
             }
         }
         let mut unique_pool: HashMap<u64, f32> = HashMap::new();
@@ -362,15 +847,15 @@ impl SearchEngine {
                     _ => None,
                 })
                 .unwrap_or("Other");
-            let primary_ok = intent.primary == ProductIntent::Unknown
+            let primary_ok = parts.object == ProductIntent::Unknown
                 || intent_accepts(
-                    intent.primary,
+                    parts.object,
                     product_type,
                     &document.category,
                     &document.title,
                     &document.attributes,
                 );
-            let alternative_ok = intent.alternative_intents.iter().any(|candidate| {
+            let alternative_ok = parts.alternatives.iter().any(|candidate| {
                 intent_accepts(
                     *candidate,
                     product_type,
@@ -381,6 +866,12 @@ impl SearchEngine {
             });
             if !primary_ok && !alternative_ok {
                 continue;
+            }
+            if let Some(keywords) = concept_required {
+                let text = document_concept_text(document);
+                if !keywords.iter().any(|keyword| text.contains(keyword)) {
+                    continue;
+                }
             }
             if !document_satisfies(&constraints, document) {
                 // Жёсткое ограничение не подтверждено: товар не попадает ни в
@@ -424,7 +915,12 @@ impl SearchEngine {
                 .zip(weight_values.iter())
                 .map(|(feature, weight)| feature * weight)
                 .sum();
-            let final_score = hit.score * 0.45 + evidence * 0.55;
+            let purpose_bonus = if purpose_ids.contains(&hit.doc_id) {
+                0.05
+            } else {
+                0.0
+            };
+            let final_score = hit.score * 0.45 + evidence * 0.55 + purpose_bonus;
             if primary_ok {
                 primary_hits.push(Hit {
                     doc_id: hit.doc_id,
@@ -791,7 +1287,8 @@ impl SearchEngine {
         filters: &SearchFilters,
         k: usize,
     ) -> SearchOutcome {
-        let normalized = language::normalize_with(raw_query, context, &self.dictionary);
+        let normalized =
+            language::normalize_with_index(raw_query, context, &self.dictionary, &self.correction);
         let mut variants: Vec<Vec<String>> = Vec::new();
         let mut seen: HashSet<String> = HashSet::new();
 

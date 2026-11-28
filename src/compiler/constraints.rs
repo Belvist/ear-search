@@ -16,8 +16,12 @@
 //! `Модель`), распознаваемые по словам.
 
 use crate::document::{tokenize, AttributeValue, Document};
+use crate::language::correction::CorrectionIndex;
+use crate::language::dictionary::TermDictionary;
 use crate::language::{
-    normalize, swap_keyboard_layout, weighted_damerau_levenshtein, Context, EditWeights,
+    normalize, normalize_with_index, swap_keyboard_layout, transliterate_cyrillic,
+    weighted_damerau_levenshtein, Context, EditWeights, NormalizedQuery,
+    MIN_ALTERNATIVE_CONFIDENCE,
 };
 
 /// Ограничения, явно выраженные в запросе. `None`/пустой список означает,
@@ -568,7 +572,25 @@ fn extract_model_sku(
 
 /// Извлекает все явно выраженные ограничения запроса.
 pub fn extract_constraints(raw: &str) -> QueryConstraints {
-    let normalized = normalize(raw, Context { price: true });
+    extract_from_normalized(normalize(raw, Context { price: true }))
+}
+
+/// Извлечение ограничений из того же нормализованного запроса, который
+/// использует намерение: никаких независимых исправлений одного текста.
+pub fn extract_constraints_indexed(
+    raw: &str,
+    dictionary: &TermDictionary,
+    correction: &CorrectionIndex,
+) -> QueryConstraints {
+    extract_from_normalized(normalize_with_index(
+        raw,
+        Context { price: true },
+        dictionary,
+        correction,
+    ))
+}
+
+fn extract_from_normalized(normalized: NormalizedQuery) -> QueryConstraints {
     let canonical = words(&normalized.canonical);
     let original = words(&normalized.original);
     let raw_words: Vec<&str> = normalized.original.split_whitespace().collect();
@@ -605,7 +627,19 @@ pub fn extract_constraints(raw: &str) -> QueryConstraints {
     } else {
         lower_original.or_else(|| extract_price_bound(&canonical, &original, false))
     };
-    let exclusions = extract_exclusions(&original, &canonical, &raw_words);
+    // Отрицание может относиться к псевдониму из другой раскладки/алфавита:
+    // «без леново» должно исключать и `Леново`, и `Lenovo`.
+    let mut exclusion_source = original.clone();
+    for interpretation in &normalized.alternatives {
+        if interpretation.confidence >= MIN_ALTERNATIVE_CONFIDENCE {
+            for word in words(&interpretation.text) {
+                if !exclusion_source.contains(&word) {
+                    exclusion_source.push(word);
+                }
+            }
+        }
+    }
+    let exclusions = extract_exclusions(&exclusion_source, &canonical, &raw_words);
     let brand = extract_brand(&raw_words, &exclusions);
     let (model, sku) = extract_model_sku(&raw_words, &canonical, &brand, &exclusions, &memory_type);
 
@@ -898,10 +932,29 @@ pub fn violation_reason(c: &QueryConstraints, doc: &Document) -> Option<&'static
 
     if !c.exclusions.is_empty() {
         let haystack = exclusion_haystack(doc);
-        if c.exclusions
-            .iter()
-            .any(|excluded| haystack.iter().any(|token| stem(token) == stem(excluded)))
-        {
+        if c.exclusions.iter().any(|excluded| {
+            let excluded = fold(excluded);
+            let excluded_latin = {
+                let value = transliterate_cyrillic(&excluded);
+                if value.is_empty() {
+                    excluded.clone()
+                } else {
+                    value
+                }
+            };
+            haystack.iter().any(|token| {
+                let token = fold(token);
+                let token_latin = {
+                    let value = transliterate_cyrillic(&token);
+                    if value.is_empty() {
+                        token.clone()
+                    } else {
+                        value
+                    }
+                };
+                stem(&token) == stem(&excluded) || stem(&token_latin) == stem(&excluded_latin)
+            })
+        }) {
             return Some("exclusion_present");
         }
     }

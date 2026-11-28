@@ -1,0 +1,40 @@
+   Compiling ear-search v0.1.0 (<repo>)
+warning: unused variable: `token_latin`
+   --> src/compiler/constraints.rs:947:21
+    |
+947 |                 let token_latin = {
+    |                     ^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_token_latin`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `excluded_latin`
+   --> src/compiler/constraints.rs:937:17
+    |
+937 |             let excluded_latin = {
+    |                 ^^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_excluded_latin`
+
+warning: `ear-search` (lib) generated 2 warnings (run `cargo fix --lib -p ear-search` to apply 2 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.68s
+     Running tests/constraints.rs (target/debug/build/ear-search/df5636bf97abb046/out/constraints-df5636bf97abb046)
+
+running 1 test
+test negated_brand_matches_cross_script_vendor ... FAILED
+
+failures:
+
+---- negated_brand_matches_cross_script_vendor stdout ----
+
+thread 'negated_brand_matches_cross_script_vendor' (48572118) panicked at tests/constraints.rs:635:5:
+assertion `left == right` failed: excluded Cyrillic brand must reject Latin vendor
+  left: None
+ right: Some("exclusion_present")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    negated_brand_matches_cross_script_vendor
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 57 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test constraints`
+EXIT=101

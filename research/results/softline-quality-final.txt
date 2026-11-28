@@ -1,65 +1,65 @@
 DATASET=softline-local MANIFEST_MATCH=true
 queries=16 top_k=4 max_per_group=1
-QUERY=сервер hits=4 latency_ms=23
+QUERY=сервер hits=4 latency_ms=12
   id=438239 title=Rack-сервер DEPO Storm 3470S2A vendor=DEPO sku=3470S2A_1 price=1698756 type=Hardware score=0.9892
   id=467607 title=Rack-сервер DEPO Storm 3470E2A vendor=DEPO sku=3470E2A_6 price=1143183 type=Hardware score=0.9892
   id=467610 title=Rack-сервер DEPO Storm 3470Z1A vendor=DEPO sku=3470Z1A_4 price=4051169 type=Hardware score=0.9892
   id=528223 title=Rack-сервер DEPO Storm 3470U1A vendor=DEPO sku=DEPO Storm 3470U1A price=1649850 type=Hardware score=0.9892
   TYPES={"Hardware": 4}
-QUERY=сервак hits=4 latency_ms=13
+QUERY=сервак hits=4 latency_ms=9
   id=438239 title=Rack-сервер DEPO Storm 3470S2A vendor=DEPO sku=3470S2A_1 price=1698756 type=Hardware score=0.9892
   id=467607 title=Rack-сервер DEPO Storm 3470E2A vendor=DEPO sku=3470E2A_6 price=1143183 type=Hardware score=0.9892
   id=467610 title=Rack-сервер DEPO Storm 3470Z1A vendor=DEPO sku=3470Z1A_4 price=4051169 type=Hardware score=0.9892
   id=528223 title=Rack-сервер DEPO Storm 3470U1A vendor=DEPO sku=DEPO Storm 3470U1A price=1649850 type=Hardware score=0.9892
   TYPES={"Hardware": 4}
-QUERY=сервре hits=4 latency_ms=10
+QUERY=сервре hits=4 latency_ms=8
   id=438239 title=Rack-сервер DEPO Storm 3470S2A vendor=DEPO sku=3470S2A_1 price=1698756 type=Hardware score=0.9892
   id=467607 title=Rack-сервер DEPO Storm 3470E2A vendor=DEPO sku=3470E2A_6 price=1143183 type=Hardware score=0.9892
   id=467610 title=Rack-сервер DEPO Storm 3470Z1A vendor=DEPO sku=3470Z1A_4 price=4051169 type=Hardware score=0.9892
   id=528223 title=Rack-сервер DEPO Storm 3470U1A vendor=DEPO sku=DEPO Storm 3470U1A price=1649850 type=Hardware score=0.9892
   TYPES={"Hardware": 4}
-QUERY=cthdth hits=4 latency_ms=15
+QUERY=cthdth hits=4 latency_ms=7
   id=438239 title=Rack-сервер DEPO Storm 3470S2A vendor=DEPO sku=3470S2A_1 price=1698756 type=Hardware score=0.9892
   id=467607 title=Rack-сервер DEPO Storm 3470E2A vendor=DEPO sku=3470E2A_6 price=1143183 type=Hardware score=0.9892
   id=467610 title=Rack-сервер DEPO Storm 3470Z1A vendor=DEPO sku=3470Z1A_4 price=4051169 type=Hardware score=0.9892
   id=528223 title=Rack-сервер DEPO Storm 3470U1A vendor=DEPO sku=DEPO Storm 3470U1A price=1649850 type=Hardware score=0.9892
   TYPES={"Hardware": 4}
-QUERY=rack сервер hits=4 latency_ms=20
+QUERY=rack сервер hits=4 latency_ms=12
   id=438239 title=Rack-сервер DEPO Storm 3470S2A vendor=DEPO sku=3470S2A_1 price=1698756 type=Hardware score=2.6547
   id=467607 title=Rack-сервер DEPO Storm 3470E2A vendor=DEPO sku=3470E2A_6 price=1143183 type=Hardware score=2.6547
   id=467610 title=Rack-сервер DEPO Storm 3470Z1A vendor=DEPO sku=3470Z1A_4 price=4051169 type=Hardware score=2.6547
   id=528223 title=Rack-сервер DEPO Storm 3470U1A vendor=DEPO sku=DEPO Storm 3470U1A price=1649850 type=Hardware score=2.6547
   TYPES={"Hardware": 4}
-QUERY=сервер ddr5 hits=2 latency_ms=12
+QUERY=сервер ddr5 hits=2 latency_ms=9
   id=482054 title=Rack-сервер SUPERMICRO SuperServer 621P-TRT vendor=SUPERMICRO sku=SYS-621P-TRT. price=1042203 type=Hardware score=1.3732
   id=482071 title=Rack-сервер SUPERMICRO SuperServer 621P-TR vendor=SUPERMICRO sku=SYS-621P-TR. price=1021353 type=Hardware score=1.3732
   TYPES={"Hardware": 2}
-QUERY=серверное по hits=3 latency_ms=96
+QUERY=серверное по hits=3 latency_ms=59
   id=489333 title=PROMT Neural Translation Server, Модуль установки специализированных моделей, рег (номер ПО 11591 Комплектация: vendor=PROMT sku=4606892013621 085 45 price=7000 type=Software score=0.3385
   id=20076 title=SolarWinds Serv-U FTP Server (продление техподдержки на 1 год, только по email), vendor=SolarWinds sku= price=price_missing type=Software score=0.3330
   id=500757 title=Модуль установки специализированных моделей для PROMT Translation Factory  (рег.номер ПО 11591) на 12 месяцев, vendor=PROMT sku=4606892013621 083 93 price=10000 type=Software score=0.3273
   TYPES={"Software": 3}
-QUERY=операционная система для сервера hits=0 latency_ms=52
+QUERY=операционная система для сервера hits=0 latency_ms=37
   TYPES={}
-QUERY=оперативка hits=4 latency_ms=17
+QUERY=оперативка hits=4 latency_ms=13
   id=362172 title=Оперативная память Kingston ValueRAM  KVR32N22D8/16 vendor=Kingston sku=KVR32N22D8/16 price=22012 type=Component score=3.0384
   id=468030 title=Оперативная память KINGSPEC DDR4  8GB, KS3200D4P13508G vendor=KINGSPEC sku=KS3200D4P13508G price=6850 type=Component score=2.9307
   id=485008 title=Оперативная память Crucial Micron  CT32G56C46U5, RTL vendor=Crucial sku=CT32G56C46U5 price=65181 type=Component score=2.9307
   id=541716 title=Оперативная память Foxline   auto_model, KS3200D4N12016G vendor=KINGSPEC sku=KS3200D4N12016G price=11998 type=Component score=2.9307
   TYPES={"Component": 4}
-QUERY=память для сервера hits=4 latency_ms=28
+QUERY=память для сервера hits=4 latency_ms=18
   id=362172 title=Оперативная память Kingston ValueRAM  KVR32N22D8/16 vendor=Kingston sku=KVR32N22D8/16 price=22012 type=Component score=3.0384
   id=468030 title=Оперативная память KINGSPEC DDR4  8GB, KS3200D4P13508G vendor=KINGSPEC sku=KS3200D4P13508G price=6850 type=Component score=2.9307
   id=485008 title=Оперативная память Crucial Micron  CT32G56C46U5, RTL vendor=Crucial sku=CT32G56C46U5 price=65181 type=Component score=2.9307
   id=541716 title=Оперативная память Foxline   auto_model, KS3200D4N12016G vendor=KINGSPEC sku=KS3200D4N12016G price=11998 type=Component score=2.9307
   TYPES={"Component": 4}
-QUERY=сервер не depo hits=2 latency_ms=18
+QUERY=сервер не depo hits=2 latency_ms=10
   id=482054 title=Rack-сервер SUPERMICRO SuperServer 621P-TRT vendor=SUPERMICRO sku=SYS-621P-TRT. price=1042203 type=Hardware score=0.9363
   id=482071 title=Rack-сервер SUPERMICRO SuperServer 621P-TR vendor=SUPERMICRO sku=SYS-621P-TR. price=1021353 type=Hardware score=0.9363
   TYPES={"Hardware": 2}
-QUERY=сервер до 300к hits=0 latency_ms=16
+QUERY=сервер до 300к hits=0 latency_ms=11
   TYPES={}
-QUERY=сервер без подписки hits=4 latency_ms=15
+QUERY=сервер без подписки hits=4 latency_ms=9
   id=438239 title=Rack-сервер DEPO Storm 3470S2A vendor=DEPO sku=3470S2A_1 price=1698756 type=Hardware score=0.9892
   id=467607 title=Rack-сервер DEPO Storm 3470E2A vendor=DEPO sku=3470E2A_6 price=1143183 type=Hardware score=0.9892
   id=467610 title=Rack-сервер DEPO Storm 3470Z1A vendor=DEPO sku=3470Z1A_4 price=4051169 type=Hardware score=0.9892
@@ -68,10 +68,10 @@ QUERY=сервер без подписки hits=4 latency_ms=15
 QUERY=SYS-621P-TRT hits=1 latency_ms=0
   id=482054 title=Rack-сервер SUPERMICRO SuperServer 621P-TRT vendor=SUPERMICRO sku=SYS-621P-TRT. price=1042203 type=Hardware score=4.8395
   TYPES={"Hardware": 1}
-QUERY=антивирус для бизнеса hits=3 latency_ms=34
+QUERY=антивирус для бизнеса hits=3 latency_ms=24
   id=532738 title=Доктор Веб Антивирус + Центр Управления лицензия на 2 года на 2 года 5 ПК vendor=Доктор Веб sku=LBP-AC-24M-5-A3 price=10998.9 type=Software score=0.6126
   id=536399 title=Softline Universe (рабочее место ОС+офис+антивирус на 1 месяц), Пакет 10 рабочих мест vendor=Softline Universe sku=SLU-RM1-010-1M price=140401 type=Software score=0.6126
   id=496050 title=Доктор Веб Антивирус + Центр Управления лицензия на 1 год на 1 год на 5 ПК vendor=Доктор Веб sku=LBS-AC-12M-5-A3 price=32500 type=Software score=0.5918
   TYPES={"Software": 3}
-QUERY=замена vmware hits=0 latency_ms=1
+QUERY=замена vmware hits=0 latency_ms=0
   TYPES={}

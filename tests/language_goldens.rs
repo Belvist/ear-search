@@ -1,6 +1,10 @@
+use ear_search::document::Document;
+use ear_search::index::Index;
+use ear_search::language::correction::CorrectionIndex;
+use ear_search::language::dictionary::TermDictionary;
 use ear_search::language::{
-    normalize, swap_keyboard_layout, transliterate_cyrillic, transliterate_latin, Context,
-    Interpretation, Transform,
+    normalize, normalize_with, normalize_with_index, swap_keyboard_layout, transliterate_cyrillic,
+    transliterate_latin, Context, Interpretation, Transform,
 };
 
 fn has(alternatives: &[Interpretation], text: &str, transform: Transform) -> bool {
@@ -135,5 +139,248 @@ fn earflow_transliteration_vectors() {
     assert_eq!(
         transliterate_cyrillic(&"д".repeat(121)).chars().count(),
         120
+    );
+}
+
+/// Каталог из реальных категорий, производителей и продуктовых линий.
+fn catalogue() -> (TermDictionary, CorrectionIndex) {
+    let titles = [
+        "Сервер Dell R760",
+        "Ноутбук Lenovo ThinkPad",
+        "Модуль памяти Kingston DDR4 16 ГБ",
+        "Антивирус Kaspersky Endpoint",
+        "Ноутбук Acer Aspire",
+        "Сканер FineReader",
+        "Точка доступа WiFi",
+        "Программа 1С:Предприятие",
+        "1C Программа",
+        "Файнридер для сканирования",
+    ];
+    let documents: Vec<Document> = titles
+        .iter()
+        .enumerate()
+        .map(|(id, title)| Document {
+            id: id as u64 + 1,
+            title: (*title).to_string(),
+            sku: String::new(),
+            description: String::new(),
+            category: "каталог".to_string(),
+            attributes: Vec::new(),
+        })
+        .collect();
+    let index = Index::build(&documents);
+    let dictionary = TermDictionary::from_index(&index);
+    let correction = CorrectionIndex::from_terms(dictionary.all_terms().map(str::to_string));
+    (dictionary, correction)
+}
+
+fn has_selected(result: &ear_search::language::NormalizedQuery, text: &str) -> bool {
+    result.selected.iter().any(|item| item.text == text)
+}
+
+#[test]
+fn punctuation_layout_variant_before_tokenization() {
+    let (dictionary, correction) = catalogue();
+    // `yjen,er` — «ноутбук», набранный английской раскладкой: запятая —
+    // это клавиша «б». Размеченный до токенизации вариант сохраняет её.
+    let result = normalize_with_index("yjen,er", Context::default(), &dictionary, &correction);
+    assert_eq!(result.original, "yjen,er");
+    assert_eq!(result.canonical, "ноутбук");
+    assert!(has(&result.alternatives, "yjen", Transform::Original));
+    assert!(has(&result.alternatives, "er", Transform::Original));
+    assert!(has(
+        &result.alternatives,
+        "ноутбук",
+        Transform::KeyboardLayout
+    ));
+    // Точный пример из дефекта: запятая не теряется при замене раскладки.
+    assert!(swap_keyboard_layout("yjene,er").contains('б'));
+}
+
+#[test]
+fn layout_is_validated_against_catalogue() {
+    let (dictionary, correction) = catalogue();
+    // Без подтверждения каталогом исправление не должно вытеснять исходник.
+    let empty = TermDictionary::default();
+    let no_correction = CorrectionIndex::default();
+    let result = normalize_with_index("yjen,er", Context::default(), &empty, &no_correction);
+    assert_ne!(result.canonical, "ноутбук");
+
+    let confirmed = normalize_with_index("yjen,er", Context::default(), &dictionary, &correction);
+    assert_eq!(confirmed.canonical, "ноутбук");
+}
+
+#[test]
+fn layout_works_in_both_directions_and_keeps_original() {
+    let (dictionary, correction) = catalogue();
+    let ru = normalize_with_index("ноутбук", Context::default(), &dictionary, &correction);
+    assert_eq!(ru.canonical, "ноутбук");
+    // Обратная раскладка не подтверждена каталогом: вариант сохранён с
+    // пониженной уверенностью и не вытесняет исходную форму.
+    assert!(has(&ru.alternatives, "yjen", Transform::KeyboardLayout));
+    assert!(has(&ru.alternatives, "er", Transform::KeyboardLayout));
+    assert!(ru
+        .alternatives
+        .iter()
+        .any(|item| item.text == "yjen" && item.confidence < 0.6));
+
+    let en = normalize_with_index("yjen,er", Context::default(), &dictionary, &correction);
+    assert_eq!(en.canonical, "ноутбук");
+    assert!(has(&en.alternatives, "yjen", Transform::Original));
+    assert!(has(&en.alternatives, "er", Transform::Original));
+
+    let baseline_ru = normalize("привет", Context::default());
+    assert!(has(
+        &baseline_ru.alternatives,
+        "ghbdtn",
+        Transform::Original
+    ));
+    let baseline_en = normalize("ghbdtn", Context::default());
+    assert_eq!(baseline_en.canonical, "привет");
+    assert!(has(
+        &baseline_en.alternatives,
+        "ghbdtn",
+        Transform::Original
+    ));
+}
+
+#[test]
+fn correction_index_beyond_first_letter_cap() {
+    let letters: Vec<char> = ('а'..='я').filter(|ch| *ch != 'ё').collect();
+    let mut titles: Vec<String> = Vec::new();
+    for prefix in ['а', 'б'] {
+        for ch in &letters {
+            // Все 66 слов короче «сервер» лексикографически и занимают
+            // первые 64 слота однобуквенного ведра `candidates()`.
+            titles.push(format!("серв{prefix}{ch}"));
+        }
+    }
+    titles.push("сервер".to_string());
+    let documents: Vec<Document> = titles
+        .iter()
+        .enumerate()
+        .map(|(id, title)| Document {
+            id: id as u64 + 1,
+            title: (*title).to_string(),
+            sku: String::new(),
+            description: String::new(),
+            category: "каталог".to_string(),
+            attributes: Vec::new(),
+        })
+        .collect();
+    let index = Index::build(&documents);
+    let dictionary = TermDictionary::from_index(&index);
+    let correction = CorrectionIndex::from_terms(dictionary.all_terms().map(str::to_string));
+
+    let legacy = normalize_with("сервре", Context::default(), &dictionary);
+    assert_ne!(legacy.canonical, "сервер");
+
+    let full = normalize_with_index("сервре", Context::default(), &dictionary, &correction);
+    assert_eq!(full.canonical, "сервер");
+    assert!(has_selected(&full, "сервер"));
+    assert!(has(&full.alternatives, "сервре", Transform::Original));
+}
+
+#[test]
+fn sku_and_technical_tokens_are_protected() {
+    let (dictionary, correction) = catalogue();
+    for (sku, expected) in [
+        ("SYS-621P-TRT", "sys 621p trt"),
+        ("DDR4", "ddr4"),
+        ("R760", "r760"),
+        ("1C", "1c"),
+    ] {
+        let result = normalize_with_index(sku, Context::default(), &dictionary, &correction);
+        assert_eq!(result.canonical, expected, "SKU {sku} was corrupted");
+        assert!(!result_has(&result, "SYS-621P-TRT"));
+        assert!(!result_has(&result, "ддр4"));
+    }
+    // Единицы нормализуются, но раскладка и опечатка SKU не применяются.
+    let memory = normalize_with_index("64GB", Context::default(), &dictionary, &correction);
+    assert_eq!(memory.canonical, "64 GB");
+    assert!(!result_has(&memory, "64GБ"));
+
+    // `1s` — написание SKU; каталожный «1с» остаётся только вариантом.
+    let one_s = normalize_with_index("1s", Context::default(), &dictionary, &correction);
+    assert_eq!(one_s.canonical, "1s");
+    assert!(has(&one_s.alternatives, "1с", Transform::Transliteration));
+}
+
+fn result_has(result: &ear_search::language::NormalizedQuery, text: &str) -> bool {
+    has(&result.alternatives, text, Transform::KeyboardLayout)
+        || has(&result.alternatives, text, Transform::Transliteration)
+        || has(&result.alternatives, text, Transform::Damerau)
+}
+
+#[test]
+fn aliases_follow_general_rules_and_catalogue() {
+    let (dictionary, correction) = catalogue();
+    for (raw, expected) in [
+        ("Леново", "lenovo"),
+        ("Кингстон", "kingston"),
+        ("Касперски Ендпоинт", "kaspersky endpoint"),
+        ("Асер Аспайр", "acer aspire"),
+        ("вайфай", "wifi"),
+        ("FineReader", "finereader"),
+        ("Файнридер", "файнридер"),
+    ] {
+        let result = normalize_with_index(raw, Context::default(), &dictionary, &correction);
+        assert_eq!(result.canonical, expected, "alias {raw}");
+        for token in ear_search::document::tokenize(&raw.to_lowercase()) {
+            assert!(
+                has(&result.alternatives, &token, Transform::Original),
+                "original {token} lost for {raw}"
+            );
+        }
+    }
+    // Технические обозначения остаются в исходном написании, но получают
+    // проверенный каталогом вариант другой письменности.
+    let ddr = normalize_with_index("ДДР4", Context::default(), &dictionary, &correction);
+    assert_eq!(ddr.canonical, "ддр4");
+    assert!(has(&ddr.alternatives, "ddr4", Transform::Transliteration));
+
+    let one_c = normalize_with_index("1с", Context::default(), &dictionary, &correction);
+    assert!(has(&one_c.alternatives, "1c", Transform::Transliteration));
+    let one_s = normalize_with_index("1s", Context::default(), &dictionary, &correction);
+    assert!(has(&one_s.alternatives, "1с", Transform::Transliteration));
+}
+
+#[test]
+fn fuzzy_alias_never_outranks_exact_catalogue_alias() {
+    let titles = [
+        "Ноутбук Acer Aspire",
+        "Ноутбук Asus Zenbook",
+        "Ноутбук Ascon",
+        "Ноутбук Asrock",
+    ];
+    let documents: Vec<Document> = titles
+        .iter()
+        .enumerate()
+        .map(|(id, title)| Document {
+            id: id as u64 + 1,
+            title: (*title).to_string(),
+            sku: String::new(),
+            description: String::new(),
+            category: "каталог".to_string(),
+            attributes: Vec::new(),
+        })
+        .collect();
+    let index = Index::build(&documents);
+    let dictionary = TermDictionary::from_index(&index);
+    let correction = CorrectionIndex::from_terms(dictionary.all_terms().map(str::to_string));
+    let result = normalize_with_index("Асер", Context::default(), &dictionary, &correction);
+    let selected: Vec<&str> = result
+        .selected
+        .iter()
+        .map(|item| item.text.as_str())
+        .collect();
+    assert!(
+        selected.contains(&"acer"),
+        "selected={selected:?}, canonical={}",
+        result.canonical
+    );
+    assert!(
+        !selected.contains(&"asus"),
+        "fuzzy alias overtook exact: selected={selected:?}"
     );
 }
