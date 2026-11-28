@@ -4,7 +4,8 @@
 //!   cargo run --release --example softline_server -- <snapshot_dir> [feed_path]
 //!
 //! Окружение:
-//!   EAR_UI_PORT — порт (по умолчанию 8080), слушается только 127.0.0.1;
+//!   EAR_UI_PORT — порт (по умолчанию 8080); EAR_UI_HOST — адрес слушателя
+//!   (по умолчанию 127.0.0.1, в контейнере — 0.0.0.0);
 //!   EAR_CATALOG — путь к фиду, если второй аргумент не передан.
 //!
 //! `feed_path` — реальный фид Softline (YML/XML, в том числе сжатый через
@@ -1755,8 +1756,9 @@ fn main() {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(8080);
-    let listener = TcpListener::bind(("127.0.0.1", port))
-        .unwrap_or_else(|error| fail(&format!("bind 127.0.0.1:{port}: {error}")));
+    let host = std::env::var("EAR_UI_HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
+    let listener = TcpListener::bind((host.as_str(), port))
+        .unwrap_or_else(|error| fail(&format!("bind {host}:{port}: {error}")));
     println!(
         "EAR Search UI: http://127.0.0.1:{port}/ ({} документов из {catalog_path})",
         app.engine.documents().len()

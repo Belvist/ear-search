@@ -5,6 +5,8 @@ services:
     restart: always
     ports:
       - "127.0.0.1:8080:8080"
+    environment:
+      EAR_UI_HOST: 0.0.0.0
     volumes:
       - ear-index:/data
 
