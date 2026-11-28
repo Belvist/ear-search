@@ -29,6 +29,9 @@ https://raw.githubusercontent.com/Belvist/ear-search/main/docs/submission/ear-se
 Публичная ссылка:
 https://raw.githubusercontent.com/Belvist/ear-search/main/docs/submission/ear-search-demo.mp4
 
+Страница с встроенным плеером (видео проигрывается в браузере, не скачивается):
+https://belvist.github.io/ear-search/
+
 ## Публичный стенд
 
 Сайт: http://82.40.49.83/
