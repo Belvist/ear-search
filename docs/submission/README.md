@@ -17,6 +17,18 @@ https://raw.githubusercontent.com/Belvist/ear-search/main/docs/submission/ear-se
 8-16-160, https://selectel.ru/services/vds/ (цена 3 000 ₽/мес — ориентир,
 сервер не оплачен).
 
+## Демо-видео
+
+Файл: `ear-search-demo.mp4` (155 секунд, H.264/AAC, русская озвучка и титры,
+одна непрерывная запись живого браузера на демо-каталоге).
+
+Публичная ссылка:
+https://raw.githubusercontent.com/Belvist/ear-search/main/docs/submission/ear-search-demo.mp4
+
+## Публичный стенд
+
+Сайт: http://82.40.49.83/
+
 ## Публичное демо-подмножество каталога
 
 `examples/demo/catalog-demo.jsonl` — 218 реальных предложений Softline из 10

@@ -41,7 +41,12 @@ rm -f /etc/nginx/sites-enabled/default
 nginx -t
 systemctl reload nginx
 
-certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos -m "$EMAIL" --redirect
-
-echo "DEPLOYED=https://$DOMAIN/health"
-curl -fsS "https://$DOMAIN/health"
+if [[ "$DOMAIN" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "IP mode: HTTPS certificate skipped (no domain name)"
+  echo "DEPLOYED=http://$DOMAIN/health"
+  curl -fsS "http://$DOMAIN/health"
+else
+  certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos -m "$EMAIL" --redirect
+  echo "DEPLOYED=https://$DOMAIN/health"
+  curl -fsS "https://$DOMAIN/health"
+fi
