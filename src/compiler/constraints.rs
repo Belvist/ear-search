@@ -572,7 +572,7 @@ fn extract_model_sku(
 
 /// Извлекает все явно выраженные ограничения запроса.
 pub fn extract_constraints(raw: &str) -> QueryConstraints {
-    extract_from_normalized(normalize(raw, Context { price: true }))
+    extract_constraints_from_normalized(normalize(raw, Context { price: true }))
 }
 
 /// Извлечение ограничений из того же нормализованного запроса, который
@@ -582,7 +582,7 @@ pub fn extract_constraints_indexed(
     dictionary: &TermDictionary,
     correction: &CorrectionIndex,
 ) -> QueryConstraints {
-    extract_from_normalized(normalize_with_index(
+    extract_constraints_from_normalized(normalize_with_index(
         raw,
         Context { price: true },
         dictionary,
@@ -590,7 +590,7 @@ pub fn extract_constraints_indexed(
     ))
 }
 
-fn extract_from_normalized(normalized: NormalizedQuery) -> QueryConstraints {
+pub fn extract_constraints_from_normalized(normalized: NormalizedQuery) -> QueryConstraints {
     let canonical = words(&normalized.canonical);
     let original = words(&normalized.original);
     let raw_words: Vec<&str> = normalized.original.split_whitespace().collect();

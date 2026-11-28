@@ -631,3 +631,30 @@ fn server_software_phrases_survive_normalization() {
         );
     }
 }
+
+#[test]
+fn negated_alias_is_enforced_for_all_public_intents() {
+    let docs = vec![Document {
+        id: 1,
+        title: "Ноутбук Acer Aspire".to_string(),
+        sku: String::new(),
+        description: String::new(),
+        category: "Ноутбуки".to_string(),
+        attributes: vec![],
+    }];
+    let index = ::ear_search::index::Index::build(&docs);
+    let dictionary = ::ear_search::language::dictionary::TermDictionary::from_index(&index);
+    let correction = ::ear_search::language::correction::CorrectionIndex::from_terms(
+        dictionary.all_terms().map(str::to_string),
+    );
+    let intent = ::ear_search::compiler::intent::resolve_intent_indexed(
+        "ноутбук без асер",
+        &dictionary,
+        &correction,
+    );
+    assert!(
+        intent.exclusions.iter().any(|item| item == "acer"),
+        "exclusions={:?}",
+        intent.exclusions
+    );
+}

@@ -1,6 +1,6 @@
 EAR SEARCH — INDEPENDENT STRESS / BLIND EVALUATION (raw measurements)
 labels_source=feed-derived; user_history=NO; training_on_blind_set=NO
-date_utc=2026-11-28T00:33:12Z
+date_utc=2026-11-28T01:27:39Z
 hardware=arch=aarch64 os=macos os_version=27.2 cpu=Apple M5 logical_cpus=10 parallelism=10 memory_bytes=17179869184
 feed=<feed>
 feed_sha256=27eaec9e77942c61d58b3c04dcaa8991c707dc0fcb64a6442a7408d9908cb148
@@ -10,7 +10,7 @@ dataset_loaded=datasets/expert-queries.jsonl=115
 dataset_loaded=datasets/blind-queries.jsonl=171
 workload: dataset_queries=286 generated_queries=1017 unique_total=1303 k=10 max_per_group=1 seed=0x424C494E44323000
 manifest_match=true docs=136040 offers=136040 available=44601 zero_price=80269 groups=4413
-timing_ms: feed_sha=21701 dataset_sha=included_total import=3059 build_or_load=17727
+timing_ms: feed_sha=19582 dataset_sha=included_total import=2845 build_or_load=15896
 
 BLIND DATASET CHECKS
 expert_queries=115 blind_queries=171 exact_string_overlap=0 normalized_overlap=0
@@ -18,42 +18,42 @@ expert_queries=115 blind_queries=171 exact_string_overlap=0 normalized_overlap=0
 IN-PROCESS SEARCH (SearchEngine::search_diverse_ranked)
 workload_partition=the four in-process phases partition the unique query list into consecutive 1/2/4/8-thread blocks; per-phase ZRR reflects that block only
 warmup_queries=64
-phase=search-t1 threads=1 queries=325 p50_ms=8.0497 p90_ms=75.8449 p95_ms=105.9667 p99_ms=265.6332 max_ms=289.8145 mean_ms=25.4676 zrr=0.1200 zero=39 viol_items=0 checked_items=1766 viol_rate=0.0000 panics=0
-slow	search-t1	289.8145ms	hits=0	viol=0	query=бокс для диска
-slow	search-t1	280.1972ms	hits=10	viol=0	query=оперативка для ноутбука ddr4
-slow	search-t1	276.9935ms	hits=10	viol=0	query=logitech пластик для 3d принтера 2u
-slow	search-t1	265.6332ms	hits=10	viol=0	query=антивирус для дома
-slow	search-t1	181.9069ms	hits=1	viol=0	query=по для резервного копирования
-phase=search-t2 threads=2 queries=325 p50_ms=41.3239 p90_ms=130.1918 p95_ms=232.3953 p99_ms=506.5638 max_ms=679.0020 mean_ms=68.7771 zrr=0.2769 zero=90 viol_items=0 checked_items=1827 viol_rate=0.0000 panics=0
-slow	search-t2	679.0020ms	hits=10	viol=0	query=гис конструктор для офиса для офиса
-slow	search-t2	664.8366ms	hits=10	viol=0	query=спire xls picaso с подпиской
-slow	search-t2	575.6892ms	hits=0	viol=0	query=звуковая гарнитура для дома для дома
-slow	search-t2	506.5638ms	hits=0	viol=0	query=пластик для 3d принтера для дома altova
-slow	search-t2	469.5902ms	hits=0	viol=0	query=чековый принтер synology для дома
-phase=search-t4 threads=4 queries=325 p50_ms=37.7700 p90_ms=126.4310 p95_ms=192.6795 p99_ms=326.6647 max_ms=450.3586 mean_ms=56.7878 zrr=0.2615 zero=85 viol_items=0 checked_items=1838 viol_rate=0.0000 panics=0
-slow	search-t4	450.3586ms	hits=10	viol=0	query=видеокарта для офиса для офиса
-slow	search-t4	346.1507ms	hits=0	viol=0	query=панель видеодомофона для дома buro
-slow	search-t4	340.7822ms	hits=0	viol=0	query=навигатор для офиса для офиса
-slow	search-t4	326.6647ms	hits=0	viol=0	query=нейросеть лика для дома
-slow	search-t4	308.3322ms	hits=0	viol=0	query=пластик для 3d принтера wifi
-phase=search-t8 threads=8 queries=328 p50_ms=57.6824 p90_ms=214.4062 p95_ms=355.7705 p99_ms=516.4505 max_ms=636.2207 mean_ms=91.0188 zrr=0.3293 zero=108 viol_items=0 checked_items=1633 viol_rate=0.0000 panics=0
-slow	search-t8	636.2207ms	hits=0	viol=0	query=buro блок питания для дома
-slow	search-t8	573.4040ms	hits=1	viol=0	query=asus нейросеть лика для дома
-slow	search-t8	520.3168ms	hits=3	viol=0	query=canon пластик для 3d принтера для офиса
-slow	search-t8	516.4505ms	hits=0	viol=0	query=дрель для офиса для офиса
-slow	search-t8	504.2700ms	hits=10	viol=0	query=ip камера apc для офиса
-search_total: measured=1303 panics=0 p50_ms=35.3403 p90_ms=132.7000 p95_ms=217.3267 p99_ms=458.0439 max_ms=679.0020 zrr=0.2471 viol_items=0 checked_items=7064 viol_rate=0.0000
+phase=search-t1 threads=1 queries=325 p50_ms=8.0604 p90_ms=65.2775 p95_ms=99.0879 p99_ms=194.6468 max_ms=307.4201 mean_ms=23.6384 zrr=0.1077 zero=35 viol_items=0 checked_items=1789 viol_rate=0.0000 panics=0
+slow	search-t1	307.4201ms	hits=10	viol=0	query=logitech пластик для 3d принтера 2u
+slow	search-t1	248.0290ms	hits=10	viol=0	query=бокс для диска
+slow	search-t1	200.9477ms	hits=10	viol=0	query=оперативка для ноутбука ddr4
+slow	search-t1	194.6468ms	hits=7	viol=0	query=антивирус для дома
+slow	search-t1	159.4976ms	hits=6	viol=0	query=стекло для платформы
+phase=search-t2 threads=2 queries=325 p50_ms=42.2311 p90_ms=121.5331 p95_ms=208.1147 p99_ms=529.2956 max_ms=592.0809 mean_ms=66.1923 zrr=0.2185 zero=71 viol_items=0 checked_items=1993 viol_rate=0.0000 panics=0
+slow	search-t2	592.0809ms	hits=10	viol=0	query=гис конструктор для офиса для офиса
+slow	search-t2	581.0768ms	hits=9	viol=0	query=гис конструктор для дома для дома
+slow	search-t2	562.4892ms	hits=10	viol=0	query=звуковая гарнитура для дома для дома
+slow	search-t2	529.2956ms	hits=10	viol=0	query=звуковая гарнитура для офиса для офиса
+slow	search-t2	407.8693ms	hits=0	viol=0	query=пластик для 3d принтера для дома altova
+phase=search-t4 threads=4 queries=325 p50_ms=48.9519 p90_ms=168.8041 p95_ms=244.0431 p99_ms=423.7609 max_ms=535.7866 mean_ms=74.1014 zrr=0.1877 zero=61 viol_items=0 checked_items=2040 viol_rate=0.0000 panics=0
+slow	search-t4	535.7866ms	hits=10	viol=0	query=видеокарта для офиса для офиса
+slow	search-t4	488.5897ms	hits=0	viol=0	query=панель видеодомофона для дома buro
+slow	search-t4	482.8354ms	hits=0	viol=0	query=навигатор для офиса для офиса
+slow	search-t4	423.7609ms	hits=8	viol=0	query=пластик для 3d принтера wifi
+slow	search-t4	415.8485ms	hits=10	viol=0	query=пластик для 3d принтера red
+phase=search-t8 threads=8 queries=328 p50_ms=86.0319 p90_ms=310.4051 p95_ms=572.8460 p99_ms=776.5370 max_ms=959.4640 mean_ms=136.4151 zrr=0.2591 zero=85 viol_items=0 checked_items=1888 viol_rate=0.0000 panics=0
+slow	search-t8	959.4640ms	hits=0	viol=0	query=пластик для 3d принтера для дома
+slow	search-t8	884.2260ms	hits=6	viol=0	query=дрель для офиса для офиса
+slow	search-t8	779.5863ms	hits=0	viol=0	query=гис конструктор для дома tapo
+slow	search-t8	776.5370ms	hits=0	viol=0	query=чековый принтер для дома LENOVO
+slow	search-t8	763.2674ms	hits=0	viol=0	query=buro блок питания для дома
+search_total: measured=1303 panics=0 p50_ms=40.8545 p90_ms=169.6977 p95_ms=287.7499 p99_ms=607.5337 max_ms=959.4640 zrr=0.1934 viol_items=0 checked_items=7710 viol_rate=0.0000
 search_p95_target_ms=100.0 search_p95_pass=false
 
 HTTP API (real local HTTP requests)
 http_server_binary=<repo>/target/release/examples/softline_server
-http_port=59094
+http_port=57988
 HTTP_STATUS=RUN endpoint=/search?q=<query>&partial={0,1} protocol=HTTP/1.1 loopback=127.0.0.1
-http_phase=threads-1 requests=325 answered=325 status200=325 p50_ms=9.2404 p90_ms=219.9320 p95_ms=372.9308 p99_ms=572.2680 max_ms=686.8198 zero_results=34 p95_target_ms=100.0 p95_pass=false
-http_phase=threads-4 requests=325 answered=325 status200=325 p50_ms=134.5827 p90_ms=505.2322 p95_ms=672.1090 p99_ms=980.7278 max_ms=1280.7202 zero_results=68 p95_target_ms=100.0 p95_pass=false
-http_phase=threads-8 requests=653 answered=653 status200=653 p50_ms=210.8193 p90_ms=873.3070 p95_ms=1028.2997 p99_ms=1475.0720 max_ms=1804.0203 zero_results=141 p95_target_ms=100.0 p95_pass=false
-http_phase=dataset-only-partial-t4 requests=286 answered=286 status200=286 p50_ms=11.5476 p90_ms=261.3503 p95_ms=510.2925 p99_ms=755.2830 max_ms=951.1587 zero_results=24 p95_target_ms=100.0 p95_pass=false
-http_phase=dataset-only-completed-t4 requests=286 answered=286 status200=286 p50_ms=10.8038 p90_ms=236.6581 p95_ms=535.9542 p99_ms=731.9237 max_ms=851.7049 zero_results=25 p95_target_ms=100.0 p95_pass=false
+http_phase=threads-1 requests=325 answered=325 status200=325 p50_ms=12.6047 p90_ms=549.1288 p95_ms=1194.0650 p99_ms=1686.9581 max_ms=2084.4199 zero_results=33 p95_target_ms=100.0 p95_pass=false
+http_phase=threads-4 requests=325 answered=325 status200=325 p50_ms=256.2170 p90_ms=1619.6083 p95_ms=2154.6646 p99_ms=3401.1025 max_ms=3775.0700 zero_results=61 p95_target_ms=100.0 p95_pass=false
+http_phase=threads-8 requests=653 answered=653 status200=653 p50_ms=338.1214 p90_ms=2335.8560 p95_ms=3125.8513 p99_ms=3963.5510 max_ms=5111.0532 zero_results=124 p95_target_ms=100.0 p95_pass=false
+http_phase=dataset-only-partial-t4 requests=286 answered=286 status200=286 p50_ms=11.8008 p90_ms=483.4608 p95_ms=1222.0816 p99_ms=1821.2998 max_ms=1943.1396 zero_results=23 p95_target_ms=100.0 p95_pass=false
+http_phase=dataset-only-completed-t4 requests=286 answered=286 status200=286 p50_ms=13.0919 p90_ms=520.7430 p95_ms=1257.1639 p99_ms=1821.8449 max_ms=1986.1825 zero_results=23 p95_target_ms=100.0 p95_pass=false
 http_p95_target_ms=100.0 note=see per-phase p95_pass flags above; verdict is computed from measured latencies
 http_server_exit=still-running(killed) killed_after_measurement=true
 
@@ -63,4 +63,4 @@ LIMITATIONS
 3. ZRR includes intentionally unanswerable generated combinations; it is a load characteristic, not a quality score.
 4. Violations use compiler::constraints extracted from the raw query, checked on the top-10 of each system; EAR removes violating documents at retrieval, baselines in comparison.rs do not.
 5. P95 targets are reported for the measured workload and concurrency only; no cross-workload speedup arithmetic is applied.
-total_wall_ms=163323 output=research/results/stress-search.txt
+total_wall_ms=299576 output=research/results/stress-search.txt

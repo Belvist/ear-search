@@ -570,3 +570,1047 @@ pub fn recommend_for(
     out.truncate(limit);
     out
 }
+
+// ---------------------------------------------------------------------------
+// Канал альтернатив: структурированные причины ослабления ограничений.
+// Отрицания, исключения и прямо запрещённые условия не ослабляются никогда.
+// ---------------------------------------------------------------------------
+
+/// Минимальное число точных совпадений; ниже него сообщается о нехватке.
+pub const MIN_EXACT_MATCHES: usize = 4;
+
+/// Ключи ограничений, которые запрещено ослаблять.
+pub const NON_RELAXABLE_CONSTRAINTS: &[&str] = &[
+    "exclusion",
+    "exclusions",
+    "exclude",
+    "excluded",
+    "negation",
+    "negations",
+    "not",
+    "forbidden",
+    "deny",
+    "denied",
+    "without",
+    "исключение",
+    "исключения",
+    "без",
+    "запрет",
+    "запрещено",
+];
+
+fn is_non_relaxable(key: &str) -> bool {
+    NON_RELAXABLE_CONSTRAINTS.iter().any(|candidate| {
+        let needle = attr_key(candidate);
+        // `not`/`без` проверяются точно, чтобы `notebook` не стал запретом.
+        if needle == "not" || needle == "без" {
+            key == needle
+        } else {
+            key.contains(&needle)
+        }
+    })
+}
+
+fn plain_number(text: &str) -> Option<f64> {
+    let value = text.trim().replace(',', ".").parse::<f64>().ok()?;
+    value.is_finite().then_some(value)
+}
+
+/// Структурированная причина, по которой кандидат не прошёл точный фильтр.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RelaxReason {
+    OverBudget {
+        requested_max: f64,
+        actual: f64,
+    },
+    DifferentManufacturer {
+        requested: String,
+        actual: String,
+    },
+    DifferentMemoryType {
+        requested: String,
+        actual: String,
+    },
+    DifferentConfiguration {
+        constraint: String,
+        requested: String,
+        actual: String,
+    },
+}
+
+impl RelaxReason {
+    /// Стабильный код для JSON/логов.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::OverBudget { .. } => "over_budget",
+            Self::DifferentManufacturer { .. } => "different_manufacturer",
+            Self::DifferentMemoryType { .. } => "different_memory_type",
+            Self::DifferentConfiguration { .. } => "different_configuration",
+        }
+    }
+
+    /// Человекочитаемое описание с фактическими значениями из запроса и товара.
+    pub fn describe(&self) -> String {
+        match self {
+            Self::OverBudget {
+                requested_max,
+                actual,
+            } => format!("over budget: requested_max={requested_max} actual={actual}"),
+            Self::DifferentManufacturer { requested, actual } => {
+                format!("manufacturer: requested={requested} actual={actual}")
+            }
+            Self::DifferentMemoryType { requested, actual } => {
+                format!("memory type: requested={requested} actual={actual}")
+            }
+            Self::DifferentConfiguration {
+                constraint,
+                requested,
+                actual,
+            } => format!("configuration {constraint}: requested={requested} actual={actual}"),
+        }
+    }
+}
+
+/// Одно сравнение запроса с кандидатом. `requested`/`actual` — значения из
+/// разобранного запроса и атрибутов товара, без выдуманных подстановок.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RelaxationAttempt {
+    pub constraint: String,
+    pub requested: String,
+    pub actual: String,
+}
+
+impl RelaxationAttempt {
+    pub fn new(
+        constraint: impl Into<String>,
+        requested: impl Into<String>,
+        actual: impl Into<String>,
+    ) -> Self {
+        Self {
+            constraint: constraint.into(),
+            requested: requested.into(),
+            actual: actual.into(),
+        }
+    }
+
+    /// Возвращает причину только для известного ослабляемого измерения.
+    /// Для отрицаний, исключений и запретов возвращает `None`.
+    pub fn classify(&self) -> Option<RelaxReason> {
+        let key = attr_key(&self.constraint);
+        if is_non_relaxable(&key) {
+            return None;
+        }
+        let requested = self.requested.trim().to_string();
+        let actual = self.actual.trim().to_string();
+        if key.contains("price") || key.contains("budget") || key.contains("цена") {
+            let requested_max = plain_number(&requested)?;
+            let value = plain_number(&actual)?;
+            return (value > requested_max).then_some(RelaxReason::OverBudget {
+                requested_max,
+                actual: value,
+            });
+        }
+        // Артикул — это конфигурация, а не производитель, хотя ключ содержит `vendor`.
+        if key.contains("sku") || key.contains("vendorcode") || key.contains("артикул") {
+            return Some(RelaxReason::DifferentConfiguration {
+                constraint: key,
+                requested,
+                actual,
+            });
+        }
+        if key.contains("manufacturer")
+            || key.contains("brand")
+            || key.contains("vendor")
+            || key.contains("производител")
+        {
+            return Some(RelaxReason::DifferentManufacturer { requested, actual });
+        }
+        if key.contains("memorytype") || key.contains("ddr") || key.contains("типпамяти") {
+            return Some(RelaxReason::DifferentMemoryType { requested, actual });
+        }
+        if key.contains("memory")
+            || key.contains("model")
+            || key.contains("config")
+            || key.contains("памят")
+            || key.contains("модел")
+            || key.contains("объем")
+        {
+            return Some(RelaxReason::DifferentConfiguration {
+                constraint: key,
+                requested,
+                actual,
+            });
+        }
+        None
+    }
+}
+
+/// Кандидат, попавший в выдачу только после ослабления ограничений.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Alternative {
+    pub doc_id: u64,
+    pub reasons: Vec<RelaxReason>,
+}
+
+/// Факт нехватки точных совпадений.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExactMatchShortfall {
+    pub minimum: usize,
+    pub actual: usize,
+}
+
+impl ExactMatchShortfall {
+    pub fn is_short(&self) -> bool {
+        self.actual < self.minimum
+    }
+
+    pub fn describe(&self) -> String {
+        format!("exact_matches={} < minimum={}", self.actual, self.minimum)
+    }
+}
+
+pub fn exact_match_shortfall(actual: usize) -> Option<ExactMatchShortfall> {
+    (actual < MIN_EXACT_MATCHES).then_some(ExactMatchShortfall {
+        minimum: MIN_EXACT_MATCHES,
+        actual,
+    })
+}
+
+/// Три независимых канала ответа: точные совпадения, reasoned alternatives и
+/// общее число уникальных товаров. Каналы не смешиваются.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AlternativesChannel {
+    pub exact_matches: Vec<u64>,
+    pub alternatives: Vec<Alternative>,
+    pub total_matches: usize,
+}
+
+impl AlternativesChannel {
+    pub fn new(exact_matches: Vec<u64>, alternatives: Vec<Alternative>) -> Self {
+        let mut exact = Vec::new();
+        for id in exact_matches {
+            if !exact.contains(&id) {
+                exact.push(id);
+            }
+        }
+        let mut merged: Vec<Alternative> = Vec::new();
+        let mut candidates = alternatives;
+        candidates.retain(|item| !item.reasons.is_empty() && !exact.contains(&item.doc_id));
+        candidates.sort_by_key(|item| item.doc_id);
+        for item in candidates {
+            match merged
+                .iter_mut()
+                .find(|existing| existing.doc_id == item.doc_id)
+            {
+                Some(existing) => {
+                    for reason in item.reasons {
+                        if !existing.reasons.contains(&reason) {
+                            existing.reasons.push(reason);
+                        }
+                    }
+                }
+                None => merged.push(item),
+            }
+        }
+        for item in &mut merged {
+            item.reasons.sort_by(|left, right| {
+                left.code()
+                    .cmp(right.code())
+                    .then_with(|| left.describe().cmp(&right.describe()))
+            });
+        }
+        let total_matches = exact.len() + merged.len();
+        Self {
+            exact_matches: exact,
+            alternatives: merged,
+            total_matches,
+        }
+    }
+
+    pub fn shortfall(&self) -> Option<ExactMatchShortfall> {
+        exact_match_shortfall(self.exact_matches.len())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Проверенные демонстрационные связи реальных товаров Softline.
+// ---------------------------------------------------------------------------
+
+/// Вид связи в демонстрационном наборе. Порядок объявления фиксирует вывод.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum DemoRelationKind {
+    FunctionalAlternative,
+    SimilarItem,
+    UpgradedConfiguration,
+    VerifiedCompatibleAccessory,
+}
+
+impl DemoRelationKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::FunctionalAlternative => "functional_alternative",
+            Self::SimilarItem => "similar_item",
+            Self::UpgradedConfiguration => "upgraded_configuration",
+            Self::VerifiedCompatibleAccessory => "verified_compatible_accessory",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim() {
+            "functional_alternative" => Some(Self::FunctionalAlternative),
+            "similar_item" => Some(Self::SimilarItem),
+            "upgraded_configuration" => Some(Self::UpgradedConfiguration),
+            "verified_compatible_accessory" => Some(Self::VerifiedCompatibleAccessory),
+            _ => None,
+        }
+    }
+
+    /// Приведение к виду связи existing recommendation engine.
+    pub fn engine_kind(self) -> RelationKind {
+        match self {
+            Self::FunctionalAlternative | Self::SimilarItem => RelationKind::Alternative,
+            Self::UpgradedConfiguration => RelationKind::Upsell,
+            Self::VerifiedCompatibleAccessory => RelationKind::Compatible,
+        }
+    }
+}
+
+/// Одна строка `datasets/verified-relations.jsonl`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DemoRelation {
+    pub source_offer_id: String,
+    pub source_title: String,
+    pub recommended_offer_id: String,
+    pub recommended_title: String,
+    pub kind: DemoRelationKind,
+    /// Отношение проверено по указанным атрибутам фида.
+    pub verified: bool,
+    /// Взаимная совместимость аксессуара прямо доказана фидом.
+    pub compatibility_verified: bool,
+    pub source_url: String,
+    pub target_url: String,
+    pub verified_on: String,
+    pub confirming_attributes: Vec<String>,
+    pub explanation: String,
+    /// Причина, по которой совместимость не утверждается (NOT VERIFIED).
+    pub note: Option<String>,
+}
+
+/// Ошибка загрузки или валидации демонстрационных связей.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DemoRelationError {
+    /// Номер строки JSONL; 0 — ошибка уже разобранной структуры.
+    pub line: usize,
+    pub detail: String,
+}
+
+impl std::fmt::Display for DemoRelationError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.line == 0 {
+            write!(formatter, "{}", self.detail)
+        } else {
+            write!(formatter, "line {}: {}", self.line, self.detail)
+        }
+    }
+}
+
+impl std::error::Error for DemoRelationError {}
+
+#[derive(Clone, Debug, PartialEq)]
+enum JsonValue {
+    Null,
+    Bool(bool),
+    Number(f64),
+    Str(String),
+    Array(Vec<JsonValue>),
+    Object(BTreeMap<String, JsonValue>),
+}
+
+/// Минимальный разборщик JSON на `std`: внешних зависимостей в ядре нет.
+struct JsonReader<'a> {
+    text: &'a str,
+    pos: usize,
+}
+
+impl<'a> JsonReader<'a> {
+    fn new(text: &'a str) -> Self {
+        Self { text, pos: 0 }
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.text[self.pos..].chars().next()
+    }
+
+    fn bump(&mut self) -> Option<char> {
+        let ch = self.peek()?;
+        self.pos += ch.len_utf8();
+        Some(ch)
+    }
+
+    fn skip_ws(&mut self) {
+        while self.peek().is_some_and(char::is_whitespace) {
+            self.bump();
+        }
+    }
+
+    fn expect(&mut self, expected: char) -> Result<(), String> {
+        self.skip_ws();
+        if self.bump() == Some(expected) {
+            Ok(())
+        } else {
+            Err(format!("expected '{expected}'"))
+        }
+    }
+
+    fn value(&mut self) -> Result<JsonValue, String> {
+        self.skip_ws();
+        match self.peek() {
+            Some('"') => Ok(JsonValue::Str(self.string()?)),
+            Some('{') => self.object(),
+            Some('[') => self.array(),
+            Some('t') => self.literal("true", JsonValue::Bool(true)),
+            Some('f') => self.literal("false", JsonValue::Bool(false)),
+            Some('n') => self.literal("null", JsonValue::Null),
+            Some(ch) if ch == '-' || ch.is_ascii_digit() => self.number(),
+            _ => Err("unexpected or missing JSON value".to_string()),
+        }
+    }
+
+    fn literal(&mut self, word: &str, value: JsonValue) -> Result<JsonValue, String> {
+        if self.text[self.pos..].starts_with(word) {
+            self.pos += word.len();
+            Ok(value)
+        } else {
+            Err(format!("expected {word}"))
+        }
+    }
+
+    fn string(&mut self) -> Result<String, String> {
+        self.expect('"')?;
+        let mut out = String::new();
+        loop {
+            match self.bump() {
+                Some('"') => return Ok(out),
+                Some('\\') => match self.bump() {
+                    Some('"') => out.push('"'),
+                    Some('\\') => out.push('\\'),
+                    Some('/') => out.push('/'),
+                    Some('b') => out.push('\u{0008}'),
+                    Some('f') => out.push('\u{000c}'),
+                    Some('n') => out.push('\n'),
+                    Some('r') => out.push('\r'),
+                    Some('t') => out.push('\t'),
+                    Some('u') => {
+                        let mut code = 0u32;
+                        for _ in 0..4 {
+                            let ch = self.bump().ok_or("short unicode escape")?;
+                            code = code * 16 + ch.to_digit(16).ok_or("bad unicode escape")?;
+                        }
+                        let ch = char::from_u32(code).ok_or("unsupported unicode escape")?;
+                        out.push(ch);
+                    }
+                    _ => return Err("bad string escape".to_string()),
+                },
+                Some(ch) => out.push(ch),
+                None => return Err("unterminated string".to_string()),
+            }
+        }
+    }
+
+    fn number(&mut self) -> Result<JsonValue, String> {
+        let start = self.pos;
+        while self
+            .peek()
+            .is_some_and(|ch| ch.is_ascii_digit() || matches!(ch, '-' | '+' | '.' | 'e' | 'E'))
+        {
+            self.bump();
+        }
+        self.text[start..self.pos]
+            .parse::<f64>()
+            .map(JsonValue::Number)
+            .map_err(|_| "bad number".to_string())
+    }
+
+    fn array(&mut self) -> Result<JsonValue, String> {
+        self.expect('[')?;
+        let mut out = Vec::new();
+        self.skip_ws();
+        if self.peek() == Some(']') {
+            self.bump();
+            return Ok(JsonValue::Array(out));
+        }
+        loop {
+            out.push(self.value()?);
+            self.skip_ws();
+            match self.bump() {
+                Some(',') => {}
+                Some(']') => return Ok(JsonValue::Array(out)),
+                _ => return Err("expected ',' or ']'".to_string()),
+            }
+        }
+    }
+
+    fn object(&mut self) -> Result<JsonValue, String> {
+        self.expect('{')?;
+        let mut out = BTreeMap::new();
+        self.skip_ws();
+        if self.peek() == Some('}') {
+            self.bump();
+            return Ok(JsonValue::Object(out));
+        }
+        loop {
+            let key = self.string()?;
+            self.expect(':')?;
+            let value = self.value()?;
+            out.insert(key, value);
+            self.skip_ws();
+            match self.bump() {
+                Some(',') => {}
+                Some('}') => return Ok(JsonValue::Object(out)),
+                _ => return Err("expected ',' or '}'".to_string()),
+            }
+        }
+    }
+}
+
+fn json_error(line: usize, detail: impl Into<String>) -> DemoRelationError {
+    DemoRelationError {
+        line,
+        detail: detail.into(),
+    }
+}
+
+fn row_string(
+    object: &BTreeMap<String, JsonValue>,
+    field: &str,
+    line: usize,
+) -> Result<String, DemoRelationError> {
+    match object.get(field) {
+        Some(JsonValue::Str(value)) if !value.trim().is_empty() => Ok(value.clone()),
+        _ => Err(json_error(
+            line,
+            format!("missing or empty string field '{field}'"),
+        )),
+    }
+}
+
+fn row_bool(
+    object: &BTreeMap<String, JsonValue>,
+    field: &str,
+    line: usize,
+) -> Result<bool, DemoRelationError> {
+    match object.get(field) {
+        Some(JsonValue::Bool(value)) => Ok(*value),
+        _ => Err(json_error(line, format!("missing bool field '{field}'"))),
+    }
+}
+
+fn row_strings(
+    object: &BTreeMap<String, JsonValue>,
+    field: &str,
+    line: usize,
+) -> Result<Vec<String>, DemoRelationError> {
+    match object.get(field) {
+        Some(JsonValue::Array(values)) => {
+            let mut out = Vec::new();
+            for value in values {
+                match value {
+                    JsonValue::Str(text) if !text.trim().is_empty() => out.push(text.clone()),
+                    _ => return Err(json_error(line, format!("bad item in '{field}'"))),
+                }
+            }
+            if out.is_empty() {
+                Err(json_error(line, format!("empty field '{field}'")))
+            } else {
+                Ok(out)
+            }
+        }
+        _ => Err(json_error(line, format!("missing array field '{field}'"))),
+    }
+}
+
+fn row_optional_string(
+    object: &BTreeMap<String, JsonValue>,
+    field: &str,
+    line: usize,
+) -> Result<Option<String>, DemoRelationError> {
+    match object.get(field) {
+        None | Some(JsonValue::Null) => Ok(None),
+        Some(JsonValue::Str(value)) => Ok(Some(value.clone())),
+        _ => Err(json_error(line, format!("bad optional string '{field}'"))),
+    }
+}
+
+fn parse_row(
+    object: &BTreeMap<String, JsonValue>,
+    line: usize,
+) -> Result<DemoRelation, DemoRelationError> {
+    let source_offer_id = row_string(object, "source_offer_id", line)?;
+    let recommended_offer_id = row_string(object, "recommended_offer_id", line)?;
+    let kind_value = row_string(object, "kind", line)?;
+    let kind = DemoRelationKind::parse(&kind_value)
+        .ok_or_else(|| json_error(line, format!("unknown relation kind '{kind_value}'")))?;
+    let relation = DemoRelation {
+        source_offer_id,
+        source_title: row_string(object, "source_title", line)?,
+        recommended_offer_id,
+        recommended_title: row_string(object, "recommended_title", line)?,
+        kind,
+        verified: row_bool(object, "verified", line)?,
+        compatibility_verified: row_bool(object, "compatibility_verified", line)?,
+        source_url: row_string(object, "source_url", line)?,
+        target_url: row_string(object, "target_url", line)?,
+        verified_on: row_string(object, "verified_on", line)?,
+        confirming_attributes: row_strings(object, "confirming_attributes", line)?,
+        explanation: row_string(object, "explanation", line)?,
+        note: row_optional_string(object, "note", line)?,
+    };
+    validate_row(&relation, line)?;
+    Ok(relation)
+}
+
+fn validate_row(relation: &DemoRelation, line: usize) -> Result<(), DemoRelationError> {
+    let source = relation
+        .source_offer_id
+        .parse::<u64>()
+        .map_err(|_| json_error(line, "source_offer_id must be a numeric feed offer id"))?;
+    let target = relation
+        .recommended_offer_id
+        .parse::<u64>()
+        .map_err(|_| json_error(line, "recommended_offer_id must be a numeric feed offer id"))?;
+    if source == target {
+        return Err(json_error(line, "self relation is not allowed"));
+    }
+    for url in [&relation.source_url, &relation.target_url] {
+        if !url.starts_with("https://") || !url.contains("softline.ru") {
+            return Err(json_error(
+                line,
+                "URL must be an https://store.softline.ru/ product URL",
+            ));
+        }
+    }
+    let date = &relation.verified_on;
+    if date.len() != 10
+        || !date.chars().enumerate().all(|(index, ch)| {
+            if index == 4 || index == 7 {
+                ch == '-'
+            } else {
+                ch.is_ascii_digit()
+            }
+        })
+    {
+        return Err(json_error(line, "verified_on must be YYYY-MM-DD"));
+    }
+    if !relation.verified && relation.compatibility_verified {
+        return Err(json_error(
+            line,
+            "compatibility cannot be verified on an unverified row",
+        ));
+    }
+    if relation.kind == DemoRelationKind::VerifiedCompatibleAccessory
+        && relation.verified
+        && !relation.compatibility_verified
+    {
+        return Err(json_error(
+            line,
+            "a verified accessory needs explicit compatibility evidence",
+        ));
+    }
+    if !relation.verified
+        && relation
+            .note
+            .as_deref()
+            .is_none_or(|note| note.trim().is_empty())
+    {
+        return Err(json_error(line, "NOT VERIFIED row must explain why"));
+    }
+    Ok(())
+}
+
+/// Загрузить и проверить строки JSONL. Пустые строки игнорируются.
+pub fn load_demo_relations(jsonl: &str) -> Result<Vec<DemoRelation>, DemoRelationError> {
+    let mut out = Vec::new();
+    for (index, raw) in jsonl.lines().enumerate() {
+        if raw.trim().is_empty() {
+            continue;
+        }
+        let line = index + 1;
+        let mut reader = JsonReader::new(raw);
+        let value = reader.value().map_err(|detail| json_error(line, detail))?;
+        reader.skip_ws();
+        if reader.peek().is_some() {
+            return Err(json_error(line, "trailing characters after JSON object"));
+        }
+        let JsonValue::Object(object) = value else {
+            return Err(json_error(line, "expected a JSON object per line"));
+        };
+        out.push(parse_row(&object, line)?);
+    }
+    validate_demo_relations(&out)?;
+    Ok(out)
+}
+
+/// Проверить уже разобранные связи (например, полученные из другого источника).
+pub fn validate_demo_relations(relations: &[DemoRelation]) -> Result<(), DemoRelationError> {
+    let mut seen = BTreeSet::new();
+    for relation in relations {
+        validate_row(relation, 0)?;
+        let key = (
+            relation.source_offer_id.clone(),
+            relation.recommended_offer_id.clone(),
+            relation.kind,
+        );
+        if !seen.insert(key) {
+            return Err(json_error(
+                0,
+                format!(
+                    "duplicate relation {} -> {}",
+                    relation.source_offer_id, relation.recommended_offer_id
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Связи, вшитые в библиотеку (`include_str!`), для карточки товара.
+pub fn embedded_demo_relations() -> Result<Vec<DemoRelation>, DemoRelationError> {
+    load_demo_relations(include_str!("../../datasets/verified-relations.jsonl"))
+}
+
+/// Все проверенные связи для offer_id товара-источника.
+pub fn demo_relations_for<'a>(
+    relations: &'a [DemoRelation],
+    offer_id: &str,
+) -> Vec<&'a DemoRelation> {
+    let mut out: Vec<&DemoRelation> = relations
+        .iter()
+        .filter(|relation| relation.source_offer_id == offer_id)
+        .collect();
+    out.sort_by(|left, right| {
+        left.kind
+            .cmp(&right.kind)
+            .then_with(|| left.recommended_offer_id.cmp(&right.recommended_offer_id))
+    });
+    out
+}
+
+/// Перевод в связи recommendation engine для существующего `recommend_for`.
+/// Строки NOT VERIFIED отбрасываются: они не становятся утверждением.
+pub fn demo_relations_to_verified(
+    relations: &[DemoRelation],
+    documents: &[Document],
+) -> Vec<VerifiedRelation> {
+    let mut by_offer: BTreeMap<String, u64> = BTreeMap::new();
+    for document in documents {
+        by_offer.insert(document.id.to_string(), document.id);
+        if let Some((_, AttributeValue::Text(raw))) = document
+            .attributes
+            .iter()
+            .find(|(key, _)| attr_key(key) == "offerid")
+        {
+            if !raw.trim().is_empty() {
+                by_offer.insert(raw.trim().to_string(), document.id);
+            }
+        }
+    }
+    let mut out: BTreeMap<(u64, u8, u64), VerifiedRelation> = BTreeMap::new();
+    for relation in relations {
+        if !relation.verified
+            || (relation.kind == DemoRelationKind::VerifiedCompatibleAccessory
+                && !relation.compatibility_verified)
+        {
+            continue;
+        }
+        let (Some(&source), Some(&target)) = (
+            by_offer.get(&relation.source_offer_id),
+            by_offer.get(&relation.recommended_offer_id),
+        ) else {
+            continue;
+        };
+        if source == target {
+            continue;
+        }
+        let mut evidence = relation.confirming_attributes.join(";");
+        evidence.push_str(" explanation=");
+        evidence.push_str(&relation.explanation);
+        if let Some(note) = &relation.note {
+            evidence.push_str(" note=");
+            evidence.push_str(note);
+        }
+        insert_relation(
+            &mut out,
+            VerifiedRelation {
+                source_doc: source,
+                target_doc: target,
+                kind: relation.kind.engine_kind(),
+                provenance: format!(
+                    "demo:{}->{}:{}",
+                    relation.source_offer_id,
+                    relation.recommended_offer_id,
+                    relation.kind.as_str()
+                ),
+                verified_on: relation.verified_on.clone(),
+                evidence,
+            },
+        );
+    }
+    out.into_values().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    fn offer_doc(id: u64, offer_id: &str, title: &str) -> Document {
+        let mut document = Document {
+            id,
+            title: title.to_string(),
+            sku: String::new(),
+            description: String::new(),
+            category: String::new(),
+            attributes: Vec::new(),
+        };
+        document.attributes.push((
+            "offer_id".to_string(),
+            AttributeValue::Text(offer_id.to_string()),
+        ));
+        document
+    }
+
+    fn catalogue_for(relations: &[DemoRelation]) -> Vec<Document> {
+        let mut seen = BTreeSet::new();
+        let mut out = Vec::new();
+        for relation in relations {
+            for (id, title) in [
+                (&relation.source_offer_id, &relation.source_title),
+                (&relation.recommended_offer_id, &relation.recommended_title),
+            ] {
+                let numeric = id.parse::<u64>().expect("numeric offer id");
+                if seen.insert(numeric) {
+                    out.push(offer_doc(numeric, id, title));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn relaxation_reasons_are_structured_per_constraint() {
+        let reason = RelaxationAttempt::new("price_max", "300000", "350000")
+            .classify()
+            .expect("over budget");
+        assert_eq!(
+            reason,
+            RelaxReason::OverBudget {
+                requested_max: 300_000.0,
+                actual: 350_000.0
+            }
+        );
+        assert_eq!(reason.code(), "over_budget");
+        assert_eq!(
+            RelaxationAttempt::new("brand", "Dell", "HPE").classify(),
+            Some(RelaxReason::DifferentManufacturer {
+                requested: "Dell".to_string(),
+                actual: "HPE".to_string()
+            })
+        );
+        assert_eq!(
+            RelaxationAttempt::new("memory_type", "ddr5", "ddr4").classify(),
+            Some(RelaxReason::DifferentMemoryType {
+                requested: "ddr5".to_string(),
+                actual: "ddr4".to_string()
+            })
+        );
+        assert_eq!(
+            RelaxationAttempt::new("memory_gb", "64", "32").classify(),
+            Some(RelaxReason::DifferentConfiguration {
+                constraint: "memorygb".to_string(),
+                requested: "64".to_string(),
+                actual: "32".to_string()
+            })
+        );
+        assert_eq!(
+            RelaxationAttempt::new("vendor_code", "KVR32", "KF556").classify(),
+            Some(RelaxReason::DifferentConfiguration {
+                constraint: "vendorcode".to_string(),
+                requested: "KVR32".to_string(),
+                actual: "KF556".to_string()
+            })
+        );
+        assert_eq!(
+            RelaxationAttempt::new("price_max", "300000", "250000").classify(),
+            None
+        );
+        assert_eq!(
+            RelaxationAttempt::new("random_dimension", "a", "b").classify(),
+            None
+        );
+    }
+
+    #[test]
+    fn negations_and_explicit_forbidden_conditions_are_never_relaxed() {
+        for key in [
+            "exclusions",
+            "negation",
+            "explicitly_forbidden",
+            "deny_list",
+            "without_subscription",
+            "без подписки",
+            "исключение",
+        ] {
+            assert_eq!(
+                RelaxationAttempt::new(key, "x", "y").classify(),
+                None,
+                "must not relax {key}"
+            );
+        }
+        assert_eq!(
+            RelaxationAttempt::new("notebook_category", "server", "laptop").classify(),
+            None,
+            "substring 'not' must not ban ordinary dimensions"
+        );
+    }
+
+    #[test]
+    fn alternatives_channel_keeps_channels_separate_and_reports_shortfall() {
+        let channel = AlternativesChannel::new(
+            vec![1, 2, 3, 3],
+            vec![
+                Alternative {
+                    doc_id: 3,
+                    reasons: vec![RelaxReason::DifferentMemoryType {
+                        requested: "ddr5".to_string(),
+                        actual: "ddr4".to_string(),
+                    }],
+                },
+                Alternative {
+                    doc_id: 4,
+                    reasons: vec![RelaxReason::DifferentManufacturer {
+                        requested: "Dell".to_string(),
+                        actual: "HPE".to_string(),
+                    }],
+                },
+                Alternative {
+                    doc_id: 5,
+                    reasons: Vec::new(),
+                },
+                Alternative {
+                    doc_id: 4,
+                    reasons: vec![RelaxReason::OverBudget {
+                        requested_max: 300_000.0,
+                        actual: 350_000.0,
+                    }],
+                },
+            ],
+        );
+        assert_eq!(channel.exact_matches, vec![1, 2, 3]);
+        assert_eq!(channel.alternatives.len(), 1);
+        assert_eq!(channel.alternatives[0].doc_id, 4);
+        assert_eq!(channel.alternatives[0].reasons.len(), 2);
+        assert_eq!(
+            channel.alternatives[0].reasons[0].code(),
+            "different_manufacturer"
+        );
+        assert_eq!(channel.alternatives[0].reasons[1].code(), "over_budget");
+        assert_eq!(channel.total_matches, 4);
+
+        let shortfall = channel.shortfall().expect("fewer than four exact matches");
+        assert_eq!(shortfall.actual, 3);
+        assert_eq!(shortfall.minimum, MIN_EXACT_MATCHES);
+        assert!(shortfall.is_short());
+        assert_eq!(shortfall.describe(), "exact_matches=3 < minimum=4");
+        assert_eq!(exact_match_shortfall(MIN_EXACT_MATCHES), None);
+    }
+
+    #[test]
+    fn demo_dataset_loads_with_at_least_five_verified_rows() {
+        let relations = embedded_demo_relations().expect("embedded dataset must load");
+        validate_demo_relations(&relations).expect("dataset must validate");
+        let verified = relations
+            .iter()
+            .filter(|relation| relation.verified)
+            .count();
+        assert!(verified >= 5, "only {verified} verified rows");
+        assert!(relations
+            .iter()
+            .any(|relation| !relation.verified && relation.note.is_some()));
+        let kinds: BTreeSet<&str> = relations
+            .iter()
+            .map(|relation| relation.kind.as_str())
+            .collect();
+        assert_eq!(kinds.len(), 4);
+    }
+
+    #[test]
+    fn demo_relations_are_non_empty_for_demo_products() {
+        let relations = embedded_demo_relations().expect("embedded dataset must load");
+        for offer_id in ["447005", "419489", "82167", "362172", "42950"] {
+            let found = demo_relations_for(&relations, offer_id);
+            assert!(!found.is_empty(), "no demo relations for {offer_id}");
+            for relation in found {
+                println!(
+                    "DEMO {} | {} -> {} | {} | {} | verified={}",
+                    relation.source_offer_id,
+                    relation.source_title,
+                    relation.recommended_offer_id,
+                    relation.recommended_title,
+                    relation.kind.as_str(),
+                    relation.verified
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn not_verified_relation_is_never_exposed_to_the_card() {
+        let relations = embedded_demo_relations().expect("embedded dataset must load");
+        let catalogue = catalogue_for(&relations);
+        let converted = demo_relations_to_verified(&relations, &catalogue);
+        let verified_rows = relations
+            .iter()
+            .filter(|relation| relation.verified)
+            .count();
+        assert_eq!(converted.len(), verified_rows);
+        assert!(converted
+            .iter()
+            .all(|relation| relation.provenance.starts_with("demo:")));
+        assert!(!converted
+            .iter()
+            .any(|relation| relation.source_doc == 419489 && relation.target_doc == 413762));
+    }
+
+    #[test]
+    fn verified_demo_relations_feed_existing_recommendation_api() {
+        let relations = embedded_demo_relations().expect("embedded dataset must load");
+        let catalogue = catalogue_for(&relations);
+        let converted = demo_relations_to_verified(&relations, &catalogue);
+        let anchor = catalogue
+            .iter()
+            .find(|document| document.id == 447005)
+            .expect("server CPU document");
+        let recommendations = recommend_for(anchor, &catalogue, &converted, 10);
+        // `recommend_for` трактует исходящую Compatible-связь как кросс-селл.
+        assert!(recommendations
+            .iter()
+            .any(|item| item.doc_id == 479545 && item.kind == RelationKind::CrossSell));
+        assert!(!recommendations.iter().any(|item| item.doc_id == 413762));
+    }
+
+    #[test]
+    fn loader_rejects_broken_and_duplicate_rows() {
+        assert!(load_demo_relations("{\"source_offer_id\":\"1\"}\n").is_err());
+        let mut relations = embedded_demo_relations().expect("embedded dataset must load");
+        relations[0].source_offer_id = relations[0].recommended_offer_id.clone();
+        assert!(validate_demo_relations(&relations).is_err());
+        let mut relations = embedded_demo_relations().expect("embedded dataset must load");
+        relations.push(relations[0].clone());
+        assert!(validate_demo_relations(&relations).is_err());
+        let mut relations = embedded_demo_relations().expect("embedded dataset must load");
+        relations[0].verified = false;
+        relations[0].compatibility_verified = true;
+        relations[0].note = None;
+        assert!(validate_demo_relations(&relations).is_err());
+    }
+}

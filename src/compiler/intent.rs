@@ -14,7 +14,10 @@
 use crate::document::tokenize;
 use crate::language::correction::CorrectionIndex;
 use crate::language::dictionary::TermDictionary;
-use crate::language::{normalize, normalize_with_index, Context, Interpretation, NormalizedQuery};
+use crate::language::{
+    normalize, normalize_with_index, weighted_damerau_levenshtein, Context, EditWeights,
+    Interpretation, NormalizedQuery, Transform, MIN_ALTERNATIVE_CONFIDENCE,
+};
 
 /// Класс товара, который хочет найти пользователь.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -490,7 +493,7 @@ fn extract_brand_model(
 /// объект определятся по канонической форме, а бренд/модель/исключения —
 /// по исходному написанию (чтобы сохранить регистр SKU).
 pub fn resolve_intent(raw: &str) -> IntentResolution {
-    resolve_normalized(normalize(raw, Context { price: true }))
+    resolve_intent_from_normalized(normalize(raw, Context { price: true }))
 }
 
 /// Тот же контур, но с каталожным словарём и общим индексом опечаток.
@@ -501,7 +504,7 @@ pub fn resolve_intent_indexed(
     dictionary: &TermDictionary,
     correction: &CorrectionIndex,
 ) -> IntentResolution {
-    resolve_normalized(normalize_with_index(
+    resolve_intent_from_normalized(normalize_with_index(
         raw,
         Context { price: true },
         dictionary,
@@ -509,7 +512,7 @@ pub fn resolve_intent_indexed(
     ))
 }
 
-fn resolve_normalized(normalized: NormalizedQuery) -> IntentResolution {
+pub fn resolve_intent_from_normalized(normalized: NormalizedQuery) -> IntentResolution {
     // `price: true` включает `300к → 300000` в канонической форме.
     let canonical = words(&normalized.canonical);
     let original: Vec<String> = words(&normalized.original);
@@ -534,7 +537,34 @@ fn resolve_normalized(normalized: NormalizedQuery) -> IntentResolution {
 
     let modifiers = extract_modifiers(&canonical, &original);
     let price_max = extract_price_max(&canonical, &original);
-    let exclusions = extract_exclusions(&original, &canonical);
+    let mut exclusions = extract_exclusions(&original, &canonical);
+    // Явное отрицание действует и на кросс-алфавитный псевдоним:
+    // «без асер» исключает и `Acer`. Берём только близкие transliteration-
+    // альтернативы, а не все слова запроса.
+    let extra: Vec<String> = normalized
+        .alternatives
+        .iter()
+        .filter(|item| {
+            item.confidence >= MIN_ALTERNATIVE_CONFIDENCE
+                && item.transform == Transform::Transliteration
+        })
+        .flat_map(|item| words(&item.text))
+        .filter(|candidate| {
+            candidate.chars().count() >= 3
+                && exclusions.iter().any(|excluded| {
+                    weighted_damerau_levenshtein(
+                        &fold(excluded),
+                        &fold(candidate),
+                        &EditWeights::default(),
+                    ) <= 1.0
+                })
+        })
+        .collect();
+    for item in extra {
+        if !exclusions.contains(&item) {
+            exclusions.push(item);
+        }
+    }
 
     // Любое отрицание (`без X`, `не X`) — фильтр, а не объект намерения.
     // Убираем отрицаемые слова из разрешения класса до detect_objects.

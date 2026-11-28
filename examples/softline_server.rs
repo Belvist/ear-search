@@ -28,6 +28,7 @@ use ear_search::compiler::ast::Constraint;
 use ear_search::document::{AttributeValue, Document};
 use ear_search::knowledge::relation::Relation;
 use ear_search::language::Context;
+use ear_search::recommend::source::{self as recommend_source};
 use ear_search::recommend::{recommend, RecommendationKind};
 use ear_search::suggest::{ProductSuggestion, SuggestionKind};
 use std::cmp::Ordering;
@@ -850,22 +851,10 @@ fn search_response(
     filters: &Filters,
     partial: bool,
 ) -> (String, usize, Vec<u64>) {
-    let pool = if filters.active() || filters.sort != "relevance" {
-        80
-    } else {
-        20
-    };
-    let hits = if query.trim().is_empty() {
-        Vec::new()
-    } else {
-        app.engine
-            .search_diverse_ranked(query, Context::default(), pool, 1)
-    };
     let documents = app.engine.documents();
-    // Незавершённое слово: используем иерархию каталога из реального
-    // prefix-индекса. Категория/понятие даёт товарные документы раньше
-    // текстовых совпадений по цвету, описанию и сервисным словам.
-    let mut preferred_docs: Vec<u64> = Vec::new();
+    // Незавершённое слово: один поиск по уточнённой подсказке вместо двух
+    // полноценных проходов (исходный текст + категория).
+    let mut effective_query = query.to_string();
     if partial && query.trim().chars().count() >= 2 {
         let suggestions = app.engine.suggest_products(query, 8);
         if let Some(top) = suggestions.iter().find(|suggestion| {
@@ -875,52 +864,31 @@ fn search_response(
                     SuggestionKind::Category | SuggestionKind::Query | SuggestionKind::Brand
                 )
         }) {
-            // Ядро уже умеет товарное намерение: прогоняем саму подсказку
-            // через тот же корректный путь, что и завершённый запрос.
-            let rewritten =
-                app.engine
-                    .search_diverse_ranked(&top.text, Context::default(), pool, 1);
-            // В категории несколько предложений одного товара: оставляем
-            // по одному представителю group_id (или названию+вендору).
-            let mut seen_groups = HashSet::new();
-            for doc_id in rewritten
-                .iter()
-                .map(|hit| hit.doc_id)
-                .chain(top.doc_ids.iter().copied())
-            {
-                let Some(&index) = app.by_id.get(&doc_id) else {
-                    continue;
-                };
-                let Some(document) = documents.get(index) else {
-                    continue;
-                };
-                let group = document
-                    .attributes
-                    .iter()
-                    .find(|(key, _)| key == "group_id")
-                    .map(|(_, value)| match value {
-                        AttributeValue::Text(text) => text.clone(),
-                        AttributeValue::Number { value, .. } => format!("{value}"),
-                    })
-                    .unwrap_or_else(|| normalize_key(&document.title));
-                if seen_groups.insert(group) {
-                    preferred_docs.push(doc_id);
-                }
-            }
+            effective_query = top.text.clone();
         }
     }
+    // Фильтры и сортировка применяются до Top-K: иначе подходящие товары
+    // теряются, не попав в первые 80 кандидатов.
+    let pool = if filters.active() || filters.sort != "relevance" {
+        240
+    } else {
+        20
+    };
+    let hits = if effective_query.trim().is_empty() {
+        Vec::new()
+    } else {
+        app.engine
+            .search_diverse_ranked(&effective_query, Context::default(), pool, 1)
+    };
     let tokens = query_tokens(query);
-    let mut picked: Vec<(u64, usize)> = preferred_docs
+    let mut picked: Vec<(u64, usize)> = hits
         .into_iter()
-        .chain(hits.into_iter().map(|hit| hit.doc_id))
-        .filter_map(|doc_id| {
-            let index = *app.by_id.get(&doc_id)?;
+        .filter_map(|hit| {
+            let index = *app.by_id.get(&hit.doc_id)?;
             let document = documents.get(index)?;
-            matches_filters(document, filters).then_some((doc_id, index))
+            matches_filters(document, filters).then_some((hit.doc_id, index))
         })
         .collect();
-    let mut seen = HashSet::new();
-    picked.retain(|(doc_id, _)| seen.insert(*doc_id));
     let candidates = picked.len();
     match filters.sort.as_str() {
         "price_asc" => {
@@ -957,6 +925,55 @@ fn search_response(
     out.push_str(&facets_json(&app.facets));
     out.push_str(",\"explanation\":");
     out.push_str(&explanation_json(&app.engine, query));
+    // Отдельный канал альтернатив: считается только при нехватке точных
+    // совпадений и никогда не смешивается с основной выдачей.
+    if !partial && shown.len() < 4 && !query.trim().is_empty() {
+        let channel = app
+            .engine
+            .search_with_alternatives(query, Context::default(), 20, 1);
+        // В канале точных совпадений показываем только то, что реально
+        // прошло фильтры интерфейса и видно пользователю.
+        let visible_exact: Vec<u64> = channel
+            .exact_matches
+            .iter()
+            .copied()
+            .filter(|id| shown.contains(id))
+            .collect();
+        out.push_str(",\"exact_matches\":[");
+        out.push_str(
+            &visible_exact
+                .iter()
+                .map(|id| id.to_string())
+                .collect::<Vec<_>>()
+                .join(","),
+        );
+        out.push_str("],\"alternatives\":[");
+        let mut alt_items = Vec::new();
+        for alternative in &channel.alternatives {
+            if let Some(&index) = app.by_id.get(&alternative.doc_id) {
+                let reasons = alternative
+                    .reasons
+                    .iter()
+                    .map(|reason| {
+                        let mut value = String::new();
+                        push_json_string(&mut value, &reason.describe());
+                        value
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                alt_items.push(format!(
+                    "{{\"doc_id\":{},\"reasons\":[{}],\"card\":{}}}",
+                    alternative.doc_id,
+                    reasons,
+                    card_json(&documents[index], alternative.doc_id, &tokens)
+                ));
+            }
+        }
+        out.push_str(&alt_items.join(","));
+        out.push_str("],\"total_matches\":");
+        out.push_str(&channel.total_matches.to_string());
+        out.push_str(",\"shortfall\":true");
+    }
     out.push('}');
     (out, shown.len(), shown)
 }
@@ -1335,6 +1352,11 @@ fn recommendation_kind(kind: RecommendationKind) -> &'static str {
 
 /// Related products come from explicit relations and numeric evidence in the
 /// engine, never from co-occurrence or invented "similar items".
+fn shown_in_related(related: &[String], doc_id: u64) -> bool {
+    let marker = format!("\"doc_id\":{doc_id},");
+    related.iter().any(|item| item.contains(&marker))
+}
+
 fn product_json(app: &App, id: u64, session: &str) -> String {
     let mut out = String::from("{\"product\":");
     let found = app
@@ -1373,11 +1395,66 @@ fn product_json(app: &App, id: u64, session: &str) -> String {
                 item.push('}');
                 related.push(item);
             }
+            // Проверенные демонстрационные связи из реального фида: каждая
+            // строка содержит источник доказательства и дату проверки.
+            let demo = recommend_source::embedded_demo_relations().unwrap_or_default();
+            for relation in recommend_source::demo_relations_for(&demo, &id.to_string()) {
+                // Непроверенные строки остаются в датасете, но не показываются
+                // как подтверждённые рекомендации в карточке товара.
+                if !relation.verified {
+                    continue;
+                }
+                let Ok(target_id) = relation.recommended_offer_id.parse::<u64>() else {
+                    continue;
+                };
+                if shown_in_related(&related, target_id) {
+                    continue;
+                }
+                let Some(&index) = app.by_id.get(&target_id) else {
+                    continue;
+                };
+                let Some(candidate) = documents.get(index) else {
+                    continue;
+                };
+                let kind = match relation.kind.engine_kind() {
+                    recommend_source::RelationKind::Alternative => RecommendationKind::Alternative,
+                    recommend_source::RelationKind::Compatible => RecommendationKind::Component,
+                    recommend_source::RelationKind::Component => RecommendationKind::Component,
+                    recommend_source::RelationKind::Upsell => RecommendationKind::Upsell,
+                    recommend_source::RelationKind::CrossSell => RecommendationKind::CrossSell,
+                };
+                let mut item = String::from("{");
+                let _ = write!(item, "\"doc_id\":{target_id},");
+                item.push_str(&json_field("kind", recommendation_kind(kind)));
+                let _ = write!(
+                    item,
+                    ",\"confidence\":{},",
+                    if relation.verified { 1.0 } else { 0.5 }
+                );
+                item.push_str(&json_field(
+                    "reason",
+                    &format!(
+                        "{} Источник: {} (проверено {})",
+                        relation.explanation, relation.source_url, relation.verified_on
+                    ),
+                ));
+                item.push_str(",\"card\":");
+                item.push_str(&card_json(candidate, target_id, &[]));
+                item.push('}');
+                related.push(item);
+            }
             out.push_str(",\"related\":[");
             out.push_str(&related.join(","));
             out.push(']');
             out.push_str(",\"related_note\":");
-            push_json_string(&mut out, "Подтверждённых связей для этого товара нет.");
+            push_json_string(
+                &mut out,
+                if related.is_empty() {
+                    "Подтверждённых связей для этого товара нет."
+                } else {
+                    "Связи подтверждены атрибутами фида и источниками производителей."
+                },
+            );
         }
         None => {
             out.push_str("null,\"related\":[],\"related_note\":");

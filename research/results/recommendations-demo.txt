@@ -1,0 +1,75 @@
+Recommendations / alternatives demo — ear-search
+Base commit: 0f73def1c743291af54c0aded66af4a4af1426a3
+Toolchain: rustc 1.100.0 (0ef1bc386 2026-11-09), cargo 1.100.0
+Feed (local, never committed): <local-feed> (datasets/softline-manifest.md)
+Feed date: 2026-11-25 14:12; manifest: datasets/softline-manifest.md
+
+Dataset: datasets/verified-relations.jsonl — 9 rows, 8 verified:true,
+4 relation kinds, 1 explicit NOT VERIFIED row (419489 -> 413762).
+Loaded at compile time via include_str! in embedded_demo_relations(), and at
+runtime via load_demo_relations(&str).
+
+=== Command 1: scoped tests with demo output ===
+cd <repo>
+cargo test --lib recommend::source::tests -- --nocapture
+
+Result: 8 passed; 0 failed; 98 filtered out; finished in 0.00s.
+
+Real output (offer id | source title -> recommended offer id | title | kind | verified):
+
+DEMO 447005 | Процессор AMD EPYC 9334 OEM -> 479545 | Кулер Процессорный Ablecom для CPU ACL-S22130 | verified_compatible_accessory | verified=true
+DEMO 419489 | Процессор Intel     Core i5-13400 OEM -> 413762 | Оперативная память Kingston FURY Beast Black KF556C40BB-16, RTL | verified_compatible_accessory | verified=false
+DEMO 419489 | Процессор Intel     Core i5-13400 OEM -> 426532 | Кулер Процессорный ID-Cooling для CPU DK-19 PWM | verified_compatible_accessory | verified=true
+DEMO 82167 | ИБП APC Smart-UPS X 2200VA (SMX2200RMHV2U) -> 321853 | Сменная батарея для ИБП APC Батареи ИБП RBC117 | verified_compatible_accessory | verified=true
+DEMO 362172 | Оперативная память Kingston ValueRAM  KVR32N22D8/16 -> 370916 | Оперативная память Foxline Desktop DDR4 3200МГц 16GB, FL3200D4U22S-16G | functional_alternative | verified=true
+DEMO 42950 | IDM Computer Solutions, Inc. UltraEdit (лицензия для коммерческих организаций), -> 42956 | IDM Computer Solutions, Inc. UltraEdit (лицензия для академических организаций), | similar_item | verified=true
+DEMO 42950 | IDM Computer Solutions, Inc. UltraEdit (лицензия для коммерческих организаций), -> 42951 | IDM Computer Solutions, Inc. UltraEdit (лицензия для коммерческих организаций), | upgraded_configuration | verified=true
+
+Per-product non-emptiness (asserted in the test):
+  447005 (server CPU) -> 1 verified accessory relation   (479545)
+  419489 (Intel CPU)  -> 1 verified + 1 NOT VERIFIED row (426532, 413762)
+  82167  (APC UPS)    -> 1 verified accessory relation   (321853)
+  362172 (Kingston RAM) -> 1 verified functional analogue (370916)
+  42950  (UltraEdit)  -> 1 upgrade + 1 similar item       (42951, 42956)
+The NOT VERIFIED row is returned by demo_relations_for() for inspection but is
+skipped by demo_relations_to_verified(), so it cannot reach the product card.
+
+=== Command 2: RED demonstration (channel total_matches) ===
+Temporary edit in an isolated verification copy:
+  let total_matches = exact.len(); // instead of exact.len() + merged.len()
+cargo test --lib recommend::source::tests::alternatives_channel_keeps_channels_separate_and_reports_shortfall
+
+RED: assertion `left == right` failed, left: 3, right: 4; exit code 101.
+Line restored to `exact.len() + merged.len()`.
+GREEN: cargo test --lib recommend::source::tests -> 8 passed; 0 failed.
+
+=== Command 3: full library suite and lints (isolated copy at base commit) ===
+The working tree received unrelated concurrent edits in
+src/ranking/evidence_v2.rs (unstable `str::as_str` on &str at line 631), which
+blocked compilation of the whole lib. To keep that owner work untouched, the
+final full run used `git archive 0f73def1 | tar -x` into a temporary directory
+with only the two deliverable files from this task overlaid.
+
+cargo test --lib               -> 106 passed; 0 failed; 0 ignored; finished in 0.61s
+rustfmt --edition 2021 --check src/recommend/source.rs -> exit 0, no diff
+cargo clippy --lib -- -D warnings -> Finished dev profile, no warnings
+
+After the owner fixed the unrelated compile error in the working tree:
+  cargo test --lib recommend::source::tests -> 8 passed; 0 failed
+  cargo test --lib                          -> 106 passed; 0 failed
+  rustfmt --edition 2021 --check src/recommend/source.rs -> clean
+  cargo clippy --lib -- -D warnings -> blocked by unrelated lint
+    src/ranking/evidence_v2.rs:524 clippy::manual_pattern_char_comparison
+    (file is outside this task's scope; not modified)
+
+Temp verification directory was removed afterwards; no processes were left.
+
+=== Wiring notes for the integrating owner ===
+- Products are addressed by numeric offer_id; `Document.id` equals that number
+  and the adapter also stores an `offer_id` attribute.
+- `recommend_for` maps outgoing RelationKind::Compatible to CrossSell. The demo
+  assertion expects CrossSell for 447005 -> 479545.
+- Alternatives channel uses RelaxationAttempt::classify(); None means either
+  "not a relaxation" or "forbidden to relax" (exclusions/negations/forbidden
+  keys are never classified). AlternativesChannel::shortfall() reports fewer
+  than MIN_EXACT_MATCHES = 4 exact matches.

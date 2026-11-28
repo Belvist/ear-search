@@ -6,9 +6,12 @@ use crate::compiler::ast::{
     RelationType, Value,
 };
 use crate::compiler::compile as compile_query;
-use crate::compiler::constraints::{document_satisfies, extract_constraints_indexed};
+use crate::compiler::constraints::{
+    document_satisfies, extract_constraints_from_normalized, violation_reason,
+};
 use crate::compiler::intent::{
-    intent_accepts, resolve_intent_indexed, IntentResolution, ProductIntent,
+    intent_accepts, resolve_intent_from_normalized, resolve_intent_indexed, IntentResolution,
+    ProductIntent,
 };
 use crate::document::{self, documents_fingerprint, Document};
 use crate::execution::daat::{
@@ -28,8 +31,11 @@ use crate::language::correction::CorrectionIndex;
 use crate::language::dictionary::TermDictionary;
 use crate::language::{self, Context, MIN_ALTERNATIVE_CONFIDENCE};
 use crate::optimizer;
-use crate::ranking::evidence_v2::evidence_features;
+use crate::ranking::evidence_v2::{
+    correction_cost_from_normalized, evidence_features_v2, EvidenceInputs, QueryForms,
+};
 use crate::ranking::{evidence_score, explain, EvidenceFeatures, RankingWeights};
+use crate::recommend::source::{Alternative, AlternativesChannel, RelaxationAttempt};
 use crate::storage::{self, StorageError};
 use crate::suggest::product_prefix::ProductPrefixIndex;
 use crate::suggest::ProductSuggestion;
@@ -430,23 +436,21 @@ fn document_concept_text(document: &Document) -> String {
     text
 }
 
-fn push_recall_hits(
-    pool: &mut Vec<Hit>,
-    present: &mut HashSet<u64>,
+/// Кандидаты из разных источников собираются в оценочную карту, а не в
+/// ограниченный вектор: первый широкий posting list не может занять весь
+/// бюджет. Итоговый пул сортируется по предварительному баллу.
+fn add_recall_candidates(
+    scores: &mut HashMap<u64, f32>,
     indices: &[u32],
     score: f32,
     doc_ids: &[u64],
-    cap: usize,
 ) {
     for &index in indices {
-        if pool.len() >= cap {
-            break;
-        }
-        let Some(&doc_id) = doc_ids.get(index as usize) else {
-            continue;
-        };
-        if present.insert(doc_id) {
-            pool.push(Hit { doc_id, score });
+        if let Some(&doc_id) = doc_ids.get(index as usize) {
+            let entry = scores.entry(doc_id).or_insert(f32::NEG_INFINITY);
+            if score > *entry {
+                *entry = score;
+            }
         }
     }
 }
@@ -639,12 +643,21 @@ impl SearchEngine {
         if k == 0 || max_per_group == 0 {
             return Vec::new();
         }
-        let intent = resolve_intent_indexed(raw_query, &self.dictionary, &self.correction);
-        let constraints =
-            extract_constraints_indexed(raw_query, &self.dictionary, &self.correction);
+        // Языковой анализ выполняется один раз на запрос: намерение,
+        // ограничения и извлечение кандидатов читают один результат.
+        let normalized = language::normalize_with_index(
+            raw_query,
+            Context { price: true },
+            &self.dictionary,
+            &self.correction,
+        );
+        let forms = QueryForms::from_normalized(&normalized);
+        let correction_cost = correction_cost_from_normalized(&normalized);
+        let intent = resolve_intent_from_normalized(normalized.clone());
+        let constraints = extract_constraints_from_normalized(normalized);
         let limit = k.saturating_mul(12).max(80);
         let cap = limit.saturating_mul(4);
-        let mut pool = self.search_intelligent_k(raw_query, context, limit);
+        let pool = self.search_intelligent_k(raw_query, context, limit);
         let literal_found = !pool.is_empty();
         let parts = decompose_for_recall(raw_query, &intent, &self.dictionary, &self.correction);
         let concept_required = if literal_found {
@@ -652,18 +665,16 @@ impl SearchEngine {
         } else {
             required_concept_terms(&parts.concept_terms)
         };
-        let mut present: HashSet<u64> = pool.iter().map(|hit| hit.doc_id).collect();
+        let mut recall_scores: HashMap<u64, f32> = HashMap::new();
 
         // Синонимы («сервак» → сервер) остаются через товарный prefix-индекс,
         // но больше не требуют широкой anchor-фразы в запросе.
         if intent.primary != ProductIntent::Unknown {
             for suggestion in self.prefix_index.suggest(raw_query, k.saturating_mul(3)) {
                 for doc_id in suggestion.doc_ids {
-                    if present.insert(doc_id) {
-                        pool.push(Hit { doc_id, score: 0.1 });
-                    }
-                    if pool.len() >= k.saturating_mul(3) {
-                        break;
+                    let entry = recall_scores.entry(doc_id).or_insert(f32::NEG_INFINITY);
+                    if 0.1 > *entry {
+                        *entry = 0.1;
                     }
                 }
             }
@@ -694,22 +705,13 @@ impl SearchEngine {
                         .map(str::to_owned),
                 );
                 let indices = self.index.union_term_lists(&lookup);
-                push_recall_hits(
-                    &mut pool,
-                    &mut present,
-                    &indices,
-                    0.05,
-                    self.index.doc_ids(),
-                    cap,
-                );
+                add_recall_candidates(&mut recall_scores, &indices, 0.05, self.index.doc_ids());
 
                 for suggestion in self.prefix_index.suggest(term, 8) {
                     for doc_id in suggestion.doc_ids {
-                        if pool.len() >= cap {
-                            break;
-                        }
-                        if present.insert(doc_id) {
-                            pool.push(Hit { doc_id, score: 0.1 });
+                        let entry = recall_scores.entry(doc_id).or_insert(f32::NEG_INFINITY);
+                        if 0.1 > *entry {
+                            *entry = 0.1;
                         }
                     }
                 }
@@ -725,68 +727,38 @@ impl SearchEngine {
                 })
                 .map(str::to_owned)
                 .collect();
-            push_recall_hits(
-                &mut pool,
-                &mut present,
+            add_recall_candidates(
+                &mut recall_scores,
                 &self.category_index.matches(&categories),
                 0.05,
                 self.index.doc_ids(),
-                cap,
             );
             for kind in class_product_types(parts.object) {
                 let indices = self
                     .attribute_index
                     .equals("product_type", &Value::Text(kind.to_string()));
-                push_recall_hits(
-                    &mut pool,
-                    &mut present,
-                    &indices,
-                    0.05,
-                    self.index.doc_ids(),
-                    cap,
-                );
+                add_recall_candidates(&mut recall_scores, &indices, 0.05, self.index.doc_ids());
             }
             if let Some(memory) = &constraints.memory_type {
                 for key in ["Тип памяти", "memory_type", "memory"] {
                     let indices = self
                         .attribute_index
                         .equals(key, &Value::Text(memory.clone()));
-                    push_recall_hits(
-                        &mut pool,
-                        &mut present,
-                        &indices,
-                        0.05,
-                        self.index.doc_ids(),
-                        cap,
-                    );
+                    add_recall_candidates(&mut recall_scores, &indices, 0.05, self.index.doc_ids());
                 }
             }
             if let Some(gb) = constraints.memory_gb {
                 let indices = self
                     .attribute_index
                     .in_range("memory", &Range { min: gb, max: gb });
-                push_recall_hits(
-                    &mut pool,
-                    &mut present,
-                    &indices,
-                    0.05,
-                    self.index.doc_ids(),
-                    cap,
-                );
+                add_recall_candidates(&mut recall_scores, &indices, 0.05, self.index.doc_ids());
             }
             if let Some(brand) = constraints.brand.as_ref().or(intent.brand.as_ref()) {
                 for key in ["vendor", "brand", "производитель"] {
                     let indices = self
                         .attribute_index
                         .equals(key, &Value::Text(brand.clone()));
-                    push_recall_hits(
-                        &mut pool,
-                        &mut present,
-                        &indices,
-                        0.05,
-                        self.index.doc_ids(),
-                        cap,
-                    );
+                    add_recall_candidates(&mut recall_scores, &indices, 0.05, self.index.doc_ids());
                 }
             }
         }
@@ -820,6 +792,12 @@ impl SearchEngine {
                 *entry = hit.score;
             }
         }
+        for (doc_id, score) in recall_scores {
+            let entry = unique_pool.entry(doc_id).or_insert(f32::NEG_INFINITY);
+            if score > *entry {
+                *entry = score;
+            }
+        }
         let mut pool: Vec<Hit> = unique_pool
             .into_iter()
             .map(|(doc_id, score)| Hit { doc_id, score })
@@ -829,8 +807,8 @@ impl SearchEngine {
                 .total_cmp(&a.score)
                 .then_with(|| a.doc_id.cmp(&b.doc_id))
         });
+        pool.truncate(cap);
         let weights = RankingWeights::default();
-        let weight_values = weights.as_slice();
         let mut primary_hits: Vec<Hit> = Vec::with_capacity(pool.len());
         let mut alternative_hits: Vec<Hit> = Vec::new();
         for hit in pool {
@@ -908,19 +886,24 @@ impl SearchEngine {
             if !price_ok || !excluded_ok {
                 continue;
             }
-            let features = evidence_features(&intent, document);
-            let evidence: f32 = features
-                .as_slice()
-                .iter()
-                .zip(weight_values.iter())
-                .map(|(feature, weight)| feature * weight)
-                .sum();
+            // Все признаки V2 нормализованы в [0,1]; BM25F и стоимость
+            // исправления приходят из реального поиска, а не из констант.
+            let features = evidence_features_v2(
+                &intent,
+                &forms,
+                document,
+                &EvidenceInputs {
+                    bm25f: Some(hit.score),
+                    correction_cost: Some(correction_cost),
+                    diversity: None,
+                },
+            );
             let purpose_bonus = if purpose_ids.contains(&hit.doc_id) {
                 0.05
             } else {
                 0.0
             };
-            let final_score = hit.score * 0.45 + evidence * 0.55 + purpose_bonus;
+            let final_score = features.score(&weights) + purpose_bonus;
             if primary_ok {
                 primary_hits.push(Hit {
                     doc_id: hit.doc_id,
@@ -945,6 +928,136 @@ impl SearchEngine {
                 .then_with(|| a.doc_id.cmp(&b.doc_id))
         });
         self.apply_group_diversity(ranked, k, max_per_group)
+    }
+
+    /// Точные совпадения и обоснованные альтернативы — независимые каналы.
+    /// Отрицания и явно запрещённые условия никогда не ослабляются.
+    pub fn search_with_alternatives(
+        &self,
+        raw_query: &str,
+        context: Context,
+        k: usize,
+        max_per_group: usize,
+    ) -> AlternativesChannel {
+        let exact: Vec<u64> = self
+            .search_diverse_ranked(raw_query, context, k, max_per_group)
+            .into_iter()
+            .map(|hit| hit.doc_id)
+            .collect();
+        let mut alternatives = Vec::new();
+        if exact.len() < crate::recommend::source::MIN_EXACT_MATCHES {
+            let normalized = language::normalize_with_index(
+                raw_query,
+                Context { price: true },
+                &self.dictionary,
+                &self.correction,
+            );
+            let constraints = extract_constraints_from_normalized(normalized.clone());
+            let intent = resolve_intent_from_normalized(normalized);
+            // Кандидаты в альтернативы должны приходить ДО жёстких фильтров:
+            // иначе цена/память/бренд уже отфильтрованы и объяснить отличие
+            // нечем. BM25F по словам запроса даёт широкий, но реальный пул.
+            let query_terms = document::tokenize(raw_query);
+            let relaxed_pool = self.index.search_bm25f(&query_terms);
+            for hit in relaxed_pool {
+                if alternatives.len() >= k {
+                    break;
+                }
+                if exact.contains(&hit.doc_id) {
+                    continue;
+                }
+                let Some(&index) = self.id_to_index.get(&hit.doc_id) else {
+                    continue;
+                };
+                let document = &self.documents[index];
+                let product_type = document
+                    .attributes
+                    .iter()
+                    .find(|(key, _)| key == "product_type")
+                    .and_then(|(_, value)| match value {
+                        document::AttributeValue::Text(text) => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .unwrap_or("Other");
+                if !intent_accepts(
+                    intent.primary,
+                    product_type,
+                    &document.category,
+                    &document.title,
+                    &document.attributes,
+                ) {
+                    continue;
+                }
+                let folded = fold_name(&document.title);
+                if intent
+                    .exclusions
+                    .iter()
+                    .any(|excluded| folded.contains(excluded))
+                {
+                    continue;
+                }
+                let Some(violation) = violation_reason(&constraints, document) else {
+                    continue;
+                };
+                let (requested, actual) = match violation {
+                    "price_exceeded" => (
+                        constraints
+                            .price_max
+                            .map(|v| v.to_string())
+                            .unwrap_or_default(),
+                        document
+                            .attributes
+                            .iter()
+                            .find(|(key, _)| key == "price")
+                            .and_then(|(_, value)| match value {
+                                document::AttributeValue::Number { value, .. } => {
+                                    Some(value.to_string())
+                                }
+                                _ => None,
+                            })
+                            .unwrap_or_default(),
+                    ),
+                    "price_below_min" => (
+                        constraints
+                            .price_min
+                            .map(|v| v.to_string())
+                            .unwrap_or_default(),
+                        document
+                            .attributes
+                            .iter()
+                            .find(|(key, _)| key == "price")
+                            .and_then(|(_, value)| match value {
+                                document::AttributeValue::Number { value, .. } => {
+                                    Some(value.to_string())
+                                }
+                                _ => None,
+                            })
+                            .unwrap_or_default(),
+                    ),
+                    "brand_missing" => (
+                        constraints.brand.clone().unwrap_or_default(),
+                        document
+                            .attributes
+                            .iter()
+                            .find(|(key, _)| key == "vendor")
+                            .and_then(|(_, value)| match value {
+                                document::AttributeValue::Text(text) => Some(text.clone()),
+                                _ => None,
+                            })
+                            .unwrap_or_default(),
+                    ),
+                    _ => (violation.to_string(), violation.to_string()),
+                };
+                let attempt = RelaxationAttempt::new(violation, requested, actual);
+                if let Some(reason) = attempt.classify() {
+                    alternatives.push(Alternative {
+                        doc_id: hit.doc_id,
+                        reasons: vec![reason],
+                    });
+                }
+            }
+        }
+        AlternativesChannel::new(exact, alternatives)
     }
 
     fn apply_group_diversity(&self, pool: Vec<Hit>, k: usize, max_per_group: usize) -> Vec<Hit> {
@@ -1243,6 +1356,31 @@ impl SearchEngine {
             .into_iter()
             .map(|(doc_id, score)| Hit { doc_id, score })
             .collect();
+        // Единая проверка ограничений для всех публичных путей поиска.
+        let normalized = language::normalize_with_index(
+            &compiled.original,
+            Context { price: true },
+            &self.dictionary,
+            &self.correction,
+        );
+        let or_query = fold_name(&compiled.original)
+            .split_whitespace()
+            .any(|word| word == "or" || word == "||");
+        if !or_query {
+            let mut constraints = extract_constraints_from_normalized(normalized);
+            // Бренд/модель без явного маркера часто извлекаются из обычного
+            // слова («аналог VMware»). В скомпилированном пути проверяем ядро
+            // обязательных характеристик; точная проверка бренда/модели
+            // остаётся в search_diverse_ranked и search_with.
+            constraints.brand = None;
+            constraints.model = None;
+            hits.retain(|hit| {
+                self.id_to_index
+                    .get(&hit.doc_id)
+                    .and_then(|index| self.documents.get(*index))
+                    .is_some_and(|document| document_satisfies(&constraints, document))
+            });
+        }
         hits.sort_by(|a, b| {
             b.score
                 .total_cmp(&a.score)
@@ -1366,6 +1504,24 @@ impl SearchEngine {
             .into_iter()
             .map(|(doc_id, score)| Hit { doc_id, score })
             .collect();
+        // Все публичные методы обязаны соблюдать один набор жёстких
+        // ограничений, включая кросс-алфавитные отрицания.
+        let constraints = extract_constraints_from_normalized(normalized.clone());
+        let intent = resolve_intent_from_normalized(normalized);
+        hits.retain(|hit| {
+            let Some(&index) = self.id_to_index.get(&hit.doc_id) else {
+                return false;
+            };
+            let document = &self.documents[index];
+            if !document_satisfies(&constraints, document) {
+                return false;
+            }
+            let folded = fold_name(&document.title);
+            intent
+                .exclusions
+                .iter()
+                .all(|excluded| !folded.contains(excluded))
+        });
         hits.sort_by(|a, b| {
             b.score
                 .total_cmp(&a.score)

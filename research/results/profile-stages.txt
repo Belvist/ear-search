@@ -1,0 +1,183 @@
+EAR SEARCH — STAGE AND HTTP PROFILING (real measurements only)
+date_utc=2026-11-28T01:32:39Z
+hardware=arch=aarch64 os=macos os_version=27.2 cpu=Apple M5 logical_cpus=10 parallelism=10 memory_bytes=17179869184
+feed=Mindbox.yml.gz.xml
+feed_sha256=27eaec9e77942c61d58b3c04dcaa8991c707dc0fcb64a6442a7408d9908cb148
+dataset_sha256=datasets/expert-queries.jsonl=d5f0c313101e4c93afdf2222bc7f5de22366a9fa62305b98c7d505f161e270f6
+dataset_sha256=datasets/blind-queries.jsonl=02d9ac200db6a0f2493bac9b468084a9919d4358d69b347559ad4620b4b2342c
+workload=fixed identical query set: every 3rd query of the merged 286-query list (expert 115 then blind 171), n=96; thread_phases=1,2,4,8; no generated queries; no weight training
+manifest_match=true docs=136040 offers=136040 available=44601 zero_price=80269 groups=4413
+timing_ms: import=2723 build_or_load=16482
+commands=cargo build --release --example softline_server --example profile_stages; cargo run --release --example profile_stages -- <feed> <index_dir> <out.txt>
+execution=all phases sequential; index built once; HTTP phases run after in-process phases
+
+IN-PROCESS STAGE PROXIES (one thread, identical fixed query set)
+stage	meaning
+normalize=language::normalize_with(query, Context, catalogue dictionary); baseline correction, no interpretation
+compile=SearchEngine::compile(query, Context): normalization + interpretation + constraints
+retrieval=SearchEngine::search_compiled(precompiled, k=80): execution only, compile excluded
+constraints=extract_constraints(query) + document_satisfies on the 80 retrieved candidates
+ranking=evidence_features(IntentResolution::default(), doc) + evidence_score on retrieved candidates, sort top-10 (proxy intent, not production ranking)
+serialize=example-local JSON serialization of the top-10 proxy results (not the server's card_json)
+full=production SearchEngine::search_diverse_ranked(query, Context::default(), k=10, max_per_group=1)
+cold_full=first 4 full searches after opening snapshot, before warmup
+NOTE=the five stage proxies are independent measurements; their sum is NOT an additive breakdown of `full`
+normalize	n=96	p50_ms=0.1351	p95_ms=0.3196	p99_ms=0.5477	mean_ms=0.1484	max_ms=0.5477
+compile	n=96	p50_ms=0.3729	p95_ms=1.9118	p99_ms=4.0875	mean_ms=0.5700	max_ms=4.0875
+retrieval	n=96	p50_ms=0.9980	p95_ms=63.2210	p99_ms=187.4867	mean_ms=10.8511	max_ms=187.4867
+constraints	n=96	p50_ms=0.0937	p95_ms=3.7723	p99_ms=12.4085	mean_ms=0.6607	max_ms=12.4085
+ranking	n=96	p50_ms=0.7745	p95_ms=4.0407	p99_ms=5.1044	mean_ms=1.4160	max_ms=5.1044
+serialize	n=96	p50_ms=0.0032	p95_ms=0.0062	p99_ms=0.0128	mean_ms=0.0031	max_ms=0.0128
+full	n=96	p50_ms=7.5873	p95_ms=102.6247	p99_ms=294.4821	mean_ms=24.5639	max_ms=294.4821
+cold_full_first4	n=4	p50_ms=5.1184	p95_ms=13.3691	p99_ms=13.3691	mean_ms=7.0451	max_ms=13.3691
+full_zero_results=9/96	full_constraint_violations=0/512
+
+RAW STAGE ROWS
+STAGE	Q001	normalize=0.0590	compile=0.1422	retrieval=0.8080	constraints=0.0507	ranking=3.7820	serialize=0.0045	full=9.0135	cons_viol=0	serialized_bytes=467	canon_tokens=1
+STAGE	Q002	normalize=0.0702	compile=0.1360	retrieval=0.3440	constraints=0.0371	ranking=2.8516	serialize=0.0032	full=7.5873	cons_viol=0	serialized_bytes=531	canon_tokens=1
+STAGE	Q003	normalize=0.1967	compile=0.4136	retrieval=1.4497	constraints=0.0939	ranking=0.2150	serialize=0.0023	full=3.3359	cons_viol=0	serialized_bytes=339	canon_tokens=2
+STAGE	Q004	normalize=0.0707	compile=0.1131	retrieval=0.1071	constraints=0.0731	ranking=0.0500	serialize=0.0011	full=0.5407	cons_viol=0	serialized_bytes=60	canon_tokens=3
+STAGE	Q005	normalize=0.3011	compile=2.0291	retrieval=33.9887	constraints=0.1778	ranking=0.0001	serialize=0.0005	full=102.6247	cons_viol=0	serialized_bytes=11	canon_tokens=3
+STAGE	Q006	normalize=0.1797	compile=0.8257	retrieval=2.8453	constraints=0.1102	ranking=0.0001	serialize=0.0005	full=63.0755	cons_viol=0	serialized_bytes=11	canon_tokens=3
+STAGE	Q007	normalize=0.1979	compile=0.6160	retrieval=1.5129	constraints=0.1268	ranking=1.9588	serialize=0.0038	full=11.8488	cons_viol=0	serialized_bytes=515	canon_tokens=3
+STAGE	Q008	normalize=0.1900	compile=0.6204	retrieval=1.2718	constraints=0.1024	ranking=3.2486	serialize=0.0042	full=21.4667	cons_viol=0	serialized_bytes=516	canon_tokens=2
+STAGE	Q009	normalize=0.1408	compile=0.3350	retrieval=1.6940	constraints=1.1059	ranking=0.5650	serialize=0.0038	full=6.2078	cons_viol=0	serialized_bytes=528	canon_tokens=3
+STAGE	Q010	normalize=0.0236	compile=0.0640	retrieval=0.7721	constraints=0.0386	ranking=0.0556	serialize=0.0010	full=1.4522	cons_viol=0	serialized_bytes=61	canon_tokens=2
+STAGE	Q011	normalize=0.0690	compile=0.1869	retrieval=0.9022	constraints=0.3504	ranking=0.1410	serialize=0.0014	full=2.1222	cons_viol=0	serialized_bytes=161	canon_tokens=3
+STAGE	Q012	normalize=0.1900	compile=0.4668	retrieval=1.5200	constraints=0.1050	ranking=1.4405	serialize=0.0031	full=14.1639	cons_viol=0	serialized_bytes=504	canon_tokens=3
+STAGE	Q013	normalize=0.1433	compile=0.6160	retrieval=4.3110	constraints=0.0688	ranking=2.0907	serialize=0.0040	full=13.9775	cons_viol=0	serialized_bytes=494	canon_tokens=2
+STAGE	Q014	normalize=0.0903	compile=0.1589	retrieval=0.1759	constraints=0.0401	ranking=0.0001	serialize=0.0005	full=32.8493	cons_viol=0	serialized_bytes=11	canon_tokens=2
+STAGE	Q015	normalize=0.1220	compile=0.1697	retrieval=5.3327	constraints=0.7026	ranking=3.4631	serialize=0.0039	full=28.5008	cons_viol=0	serialized_bytes=451	canon_tokens=3
+STAGE	Q016	normalize=0.1199	compile=0.1743	retrieval=0.2133	constraints=0.1798	ranking=0.1949	serialize=0.0013	full=1.1120	cons_viol=0	serialized_bytes=104	canon_tokens=3
+STAGE	Q017	normalize=0.0937	compile=0.2768	retrieval=0.2560	constraints=0.0663	ranking=3.5248	serialize=0.0035	full=22.0150	cons_viol=0	serialized_bytes=531	canon_tokens=1
+STAGE	Q018	normalize=0.3712	compile=2.2285	retrieval=1.3327	constraints=0.1885	ranking=0.0000	serialize=0.0004	full=88.5065	cons_viol=0	serialized_bytes=11	canon_tokens=4
+STAGE	Q019	normalize=0.1503	compile=0.4373	retrieval=0.3610	constraints=0.0766	ranking=0.6515	serialize=0.0038	full=3.7062	cons_viol=0	serialized_bytes=501	canon_tokens=2
+STAGE	Q020	normalize=0.2534	compile=2.4318	retrieval=44.6986	constraints=0.7703	ranking=1.2291	serialize=0.0043	full=50.1115	cons_viol=0	serialized_bytes=468	canon_tokens=4
+STAGE	Q021	normalize=0.1698	compile=0.9134	retrieval=8.6126	constraints=0.1394	ranking=3.0807	serialize=0.0045	full=15.4599	cons_viol=0	serialized_bytes=584	canon_tokens=2
+STAGE	Q022	normalize=0.2190	compile=0.4350	retrieval=1.1965	constraints=0.1313	ranking=1.0376	serialize=0.0038	full=5.9961	cons_viol=0	serialized_bytes=588	canon_tokens=2
+STAGE	Q023	normalize=0.1271	compile=0.3650	retrieval=9.7938	constraints=0.0609	ranking=1.2283	serialize=0.0036	full=12.2055	cons_viol=0	serialized_bytes=540	canon_tokens=3
+STAGE	Q024	normalize=0.2425	compile=0.1665	retrieval=21.7296	constraints=11.6568	ranking=3.1450	serialize=0.0040	full=79.7857	cons_viol=0	serialized_bytes=545	canon_tokens=4
+STAGE	Q025	normalize=0.2626	compile=0.7886	retrieval=25.9219	constraints=0.1581	ranking=4.1454	serialize=0.0102	full=59.7403	cons_viol=0	serialized_bytes=545	canon_tokens=4
+STAGE	Q026	normalize=0.0112	compile=0.0325	retrieval=0.0608	constraints=0.0166	ranking=2.8352	serialize=0.0042	full=16.2914	cons_viol=0	serialized_bytes=442	canon_tokens=1
+STAGE	Q027	normalize=0.1733	compile=1.9118	retrieval=49.9045	constraints=0.0937	ranking=0.2386	serialize=0.0032	full=52.1467	cons_viol=0	serialized_bytes=316	canon_tokens=5
+STAGE	Q028	normalize=0.1117	compile=0.4483	retrieval=1.9990	constraints=0.0685	ranking=0.0001	serialize=0.0004	full=77.9441	cons_viol=0	serialized_bytes=11	canon_tokens=2
+STAGE	Q029	normalize=0.1802	compile=1.1387	retrieval=84.5129	constraints=0.1003	ranking=4.4115	serialize=0.0047	full=89.5687	cons_viol=0	serialized_bytes=534	canon_tokens=3
+STAGE	Q030	normalize=0.3196	compile=0.2341	retrieval=3.9732	constraints=2.2696	ranking=3.0907	serialize=0.0034	full=19.6274	cons_viol=4	serialized_bytes=390	canon_tokens=4
+STAGE	Q031	normalize=0.0969	compile=0.1598	retrieval=0.1803	constraints=0.0429	ranking=0.0000	serialize=0.0002	full=2.5789	cons_viol=0	serialized_bytes=11	canon_tokens=1
+STAGE	Q032	normalize=0.1182	compile=0.6552	retrieval=0.4718	constraints=0.0569	ranking=3.4715	serialize=0.0035	full=8.0752	cons_viol=0	serialized_bytes=462	canon_tokens=2
+STAGE	Q033	normalize=0.2072	compile=0.9611	retrieval=14.0470	constraints=0.1087	ranking=2.8440	serialize=0.0041	full=28.8908	cons_viol=0	serialized_bytes=533	canon_tokens=2
+STAGE	Q034	normalize=0.2030	compile=0.3143	retrieval=116.2640	constraints=0.1005	ranking=3.0017	serialize=0.0045	full=129.6235	cons_viol=0	serialized_bytes=470	canon_tokens=4
+STAGE	Q035	normalize=0.0888	compile=0.7365	retrieval=4.7743	constraints=0.0447	ranking=2.2297	serialize=0.0063	full=10.9907	cons_viol=0	serialized_bytes=516	canon_tokens=3
+STAGE	Q036	normalize=0.0712	compile=0.6500	retrieval=0.5550	constraints=0.0379	ranking=0.0707	serialize=0.0020	full=1.5268	cons_viol=0	serialized_bytes=61	canon_tokens=2
+STAGE	Q037	normalize=0.1105	compile=1.1599	retrieval=0.7840	constraints=3.5897	ranking=2.5562	serialize=0.0041	full=5.5884	cons_viol=20	serialized_bytes=456	canon_tokens=2
+STAGE	Q038	normalize=0.0600	compile=0.0875	retrieval=0.0775	constraints=0.0359	ranking=0.0638	serialize=0.0012	full=0.4122	cons_viol=0	serialized_bytes=59	canon_tokens=2
+STAGE	Q039	normalize=0.0990	compile=0.2266	retrieval=3.1400	constraints=0.8786	ranking=3.0138	serialize=0.0047	full=10.2138	cons_viol=0	serialized_bytes=492	canon_tokens=3
+STAGE	Q040	normalize=0.0691	compile=0.1402	retrieval=0.2047	constraints=0.0397	ranking=3.4178	serialize=0.0056	full=5.3930	cons_viol=0	serialized_bytes=484	canon_tokens=1
+STAGE	Q041	normalize=0.0137	compile=0.0364	retrieval=0.1072	constraints=0.1208	ranking=0.3189	serialize=0.0128	full=0.5929	cons_viol=0	serialized_bytes=156	canon_tokens=1
+STAGE	Q042	normalize=0.2198	compile=0.2256	retrieval=8.5789	constraints=3.7723	ranking=2.4947	serialize=0.0040	full=24.6638	cons_viol=0	serialized_bytes=484	canon_tokens=3
+STAGE	Q043	normalize=0.0127	compile=0.0333	retrieval=0.2319	constraints=0.0217	ranking=0.0292	serialize=0.0009	full=0.2320	cons_viol=0	serialized_bytes=53	canon_tokens=1
+STAGE	Q044	normalize=0.2115	compile=0.3925	retrieval=55.4792	constraints=0.1128	ranking=1.1007	serialize=0.0038	full=57.5697	cons_viol=0	serialized_bytes=477	canon_tokens=4
+STAGE	Q045	normalize=0.1576	compile=0.2097	retrieval=2.9605	constraints=0.1344	ranking=0.2520	serialize=0.0024	full=4.0093	cons_viol=0	serialized_bytes=226	canon_tokens=4
+STAGE	Q046	normalize=0.1351	compile=1.3164	retrieval=2.7979	constraints=0.0742	ranking=0.0795	serialize=0.0023	full=3.8202	cons_viol=0	serialized_bytes=153	canon_tokens=2
+STAGE	Q047	normalize=0.2631	compile=0.4389	retrieval=7.1076	constraints=4.1015	ranking=1.8834	serialize=0.0057	full=14.5231	cons_viol=0	serialized_bytes=484	canon_tokens=3
+STAGE	Q048	normalize=0.0718	compile=0.1295	retrieval=0.8087	constraints=0.0426	ranking=1.9982	serialize=0.0045	full=4.3793	cons_viol=0	serialized_bytes=494	canon_tokens=1
+STAGE	Q049	normalize=0.1835	compile=0.5923	retrieval=4.1805	constraints=0.0921	ranking=2.7917	serialize=0.0040	full=8.8706	cons_viol=0	serialized_bytes=481	canon_tokens=2
+STAGE	Q050	normalize=0.0132	compile=0.0356	retrieval=0.0439	constraints=0.0377	ranking=0.0678	serialize=0.0022	full=0.2909	cons_viol=0	serialized_bytes=55	canon_tokens=1
+STAGE	Q051	normalize=0.1179	compile=0.8269	retrieval=3.2570	constraints=0.0662	ranking=0.1216	serialize=0.0024	full=5.8712	cons_viol=0	serialized_bytes=95	canon_tokens=2
+STAGE	Q052	normalize=0.2617	compile=0.3596	retrieval=0.4468	constraints=0.1281	ranking=0.9673	serialize=0.0031	full=2.5548	cons_viol=0	serialized_bytes=490	canon_tokens=2
+STAGE	Q053	normalize=0.1781	compile=0.2991	retrieval=0.4695	constraints=0.2900	ranking=0.0682	serialize=0.0028	full=1.9763	cons_viol=0	serialized_bytes=52	canon_tokens=2
+STAGE	Q054	normalize=0.0167	compile=0.0550	retrieval=0.9980	constraints=0.0634	ranking=0.0577	serialize=0.0018	full=1.4570	cons_viol=0	serialized_bytes=58	canon_tokens=2
+STAGE	Q055	normalize=0.1275	compile=0.9387	retrieval=187.4867	constraints=0.0682	ranking=0.0001	serialize=0.0005	full=294.4821	cons_viol=0	serialized_bytes=11	canon_tokens=3
+STAGE	Q056	normalize=0.1620	compile=1.3044	retrieval=6.9529	constraints=0.1057	ranking=0.0946	serialize=0.0020	full=9.1606	cons_viol=0	serialized_bytes=108	canon_tokens=4
+STAGE	Q057	normalize=0.2504	compile=0.3729	retrieval=0.4752	constraints=0.1195	ranking=0.5232	serialize=0.0032	full=2.6138	cons_viol=0	serialized_bytes=467	canon_tokens=2
+STAGE	Q058	normalize=0.0117	compile=0.0315	retrieval=0.0288	constraints=0.0213	ranking=0.0255	serialize=0.0011	full=0.1777	cons_viol=0	serialized_bytes=54	canon_tokens=1
+STAGE	Q059	normalize=0.0995	compile=0.9299	retrieval=0.5717	constraints=0.0526	ranking=0.0000	serialize=0.0003	full=83.3238	cons_viol=0	serialized_bytes=11	canon_tokens=2
+STAGE	Q060	normalize=0.2000	compile=0.3974	retrieval=2.3830	constraints=0.1082	ranking=4.5887	serialize=0.0052	full=9.8036	cons_viol=0	serialized_bytes=521	canon_tokens=2
+STAGE	Q061	normalize=0.2242	compile=0.3519	retrieval=14.9252	constraints=10.5247	ranking=4.0407	serialize=0.0044	full=41.7183	cons_viol=0	serialized_bytes=539	canon_tokens=3
+STAGE	Q062	normalize=0.2501	compile=0.3990	retrieval=5.7812	constraints=0.1554	ranking=0.7928	serialize=0.0032	full=8.7397	cons_viol=0	serialized_bytes=422	canon_tokens=3
+STAGE	Q063	normalize=0.0941	compile=0.4385	retrieval=7.7661	constraints=0.0628	ranking=0.0000	serialize=0.0006	full=96.5842	cons_viol=0	serialized_bytes=11	canon_tokens=2
+STAGE	Q064	normalize=0.1474	compile=0.2547	retrieval=0.5570	constraints=0.0713	ranking=3.0249	serialize=0.0056	full=6.9225	cons_viol=0	serialized_bytes=560	canon_tokens=2
+STAGE	Q065	normalize=0.0793	compile=0.1940	retrieval=0.2166	constraints=0.0395	ranking=2.7947	serialize=0.0044	full=5.6978	cons_viol=0	serialized_bytes=560	canon_tokens=1
+STAGE	Q066	normalize=0.1384	compile=0.6526	retrieval=0.4945	constraints=0.0610	ranking=0.1684	serialize=0.0020	full=1.3051	cons_viol=0	serialized_bytes=175	canon_tokens=2
+STAGE	Q067	normalize=0.0478	compile=0.1193	retrieval=0.2843	constraints=0.0331	ranking=2.8892	serialize=0.0030	full=5.4805	cons_viol=0	serialized_bytes=380	canon_tokens=1
+STAGE	Q068	normalize=0.1002	compile=0.7709	retrieval=0.9083	constraints=0.0520	ranking=0.1084	serialize=0.0011	full=2.8802	cons_viol=0	serialized_bytes=99	canon_tokens=2
+STAGE	Q069	normalize=0.1260	compile=0.6131	retrieval=2.5441	constraints=0.0683	ranking=1.1711	serialize=0.0037	full=8.5223	cons_viol=0	serialized_bytes=382	canon_tokens=2
+STAGE	Q070	normalize=0.3269	compile=4.0875	retrieval=1.8095	constraints=0.2432	ranking=0.0001	serialize=0.0005	full=51.1920	cons_viol=0	serialized_bytes=11	canon_tokens=3
+STAGE	Q071	normalize=0.0996	compile=0.1198	retrieval=0.1787	constraints=0.0460	ranking=0.1113	serialize=0.0015	full=0.6505	cons_viol=0	serialized_bytes=124	canon_tokens=1
+STAGE	Q072	normalize=0.0624	compile=0.0871	retrieval=0.1249	constraints=0.0418	ranking=0.0795	serialize=0.0008	full=0.8891	cons_viol=0	serialized_bytes=124	canon_tokens=1
+STAGE	Q073	normalize=0.3260	compile=0.6250	retrieval=1.1630	constraints=0.0994	ranking=2.7303	serialize=0.0026	full=7.3862	cons_viol=0	serialized_bytes=494	canon_tokens=2
+STAGE	Q074	normalize=0.2463	compile=1.1060	retrieval=9.3045	constraints=0.1225	ranking=1.7049	serialize=0.0055	full=12.9084	cons_viol=0	serialized_bytes=409	canon_tokens=2
+STAGE	Q075	normalize=0.0128	compile=0.0269	retrieval=0.0208	constraints=0.0130	ranking=0.0000	serialize=0.0003	full=0.3623	cons_viol=0	serialized_bytes=11	canon_tokens=1
+STAGE	Q076	normalize=0.1567	compile=0.4328	retrieval=15.9971	constraints=12.4085	ranking=3.3910	serialize=0.0043	full=41.8647	cons_viol=0	serialized_bytes=480	canon_tokens=3
+STAGE	Q077	normalize=0.1480	compile=1.2286	retrieval=0.5561	constraints=0.0718	ranking=0.0833	serialize=0.0015	full=1.2772	cons_viol=0	serialized_bytes=86	canon_tokens=2
+STAGE	Q078	normalize=0.5477	compile=0.6256	retrieval=0.5784	constraints=0.1736	ranking=0.2960	serialize=0.0031	full=2.2806	cons_viol=0	serialized_bytes=451	canon_tokens=2
+STAGE	Q079	normalize=0.1967	compile=1.7845	retrieval=88.7136	constraints=0.1238	ranking=0.0000	serialize=0.0006	full=129.4425	cons_viol=0	serialized_bytes=11	canon_tokens=4
+STAGE	Q080	normalize=0.1726	compile=0.8237	retrieval=49.1184	constraints=0.1163	ranking=3.6934	serialize=0.0057	full=63.7067	cons_viol=0	serialized_bytes=544	canon_tokens=4
+STAGE	Q081	normalize=0.1092	compile=0.2124	retrieval=0.2131	constraints=0.0694	ranking=0.1128	serialize=0.0016	full=0.7682	cons_viol=1	serialized_bytes=107	canon_tokens=2
+STAGE	Q082	normalize=0.0815	compile=0.6255	retrieval=0.3170	constraints=0.0476	ranking=0.0655	serialize=0.0010	full=1.3611	cons_viol=0	serialized_bytes=95	canon_tokens=3
+STAGE	Q083	normalize=0.1005	compile=0.0835	retrieval=0.6230	constraints=0.0747	ranking=0.0702	serialize=0.0012	full=1.2468	cons_viol=0	serialized_bytes=170	canon_tokens=4
+STAGE	Q084	normalize=0.0587	compile=0.1056	retrieval=0.1476	constraints=0.0398	ranking=3.8442	serialize=0.0050	full=4.2983	cons_viol=0	serialized_bytes=461	canon_tokens=1
+STAGE	Q085	normalize=0.1145	compile=0.1760	retrieval=2.4266	constraints=0.7612	ranking=3.3841	serialize=0.0036	full=12.6460	cons_viol=0	serialized_bytes=442	canon_tokens=3
+STAGE	Q086	normalize=0.1895	compile=1.4402	retrieval=63.2210	constraints=0.1030	ranking=0.0001	serialize=0.0005	full=105.5640	cons_viol=0	serialized_bytes=11	canon_tokens=4
+STAGE	Q087	normalize=0.0313	compile=0.2171	retrieval=0.1215	constraints=0.0449	ranking=0.0463	serialize=0.0013	full=0.4590	cons_viol=0	serialized_bytes=63	canon_tokens=4
+STAGE	Q088	normalize=0.2884	compile=0.8425	retrieval=30.5038	constraints=3.1157	ranking=0.9025	serialize=0.0044	full=50.9530	cons_viol=0	serialized_bytes=449	canon_tokens=4
+STAGE	Q089	normalize=0.0173	compile=0.0515	retrieval=0.8253	constraints=0.0205	ranking=0.0474	serialize=0.0009	full=0.4726	cons_viol=0	serialized_bytes=57	canon_tokens=1
+STAGE	Q090	normalize=0.2362	compile=1.4196	retrieval=0.6982	constraints=0.1567	ranking=2.4128	serialize=0.0047	full=5.4576	cons_viol=0	serialized_bytes=557	canon_tokens=3
+STAGE	Q091	normalize=0.0585	compile=0.0896	retrieval=0.0663	constraints=0.1637	ranking=0.8172	serialize=0.0033	full=1.1159	cons_viol=10	serialized_bytes=390	canon_tokens=2
+STAGE	Q092	normalize=0.2218	compile=0.9051	retrieval=1.9669	constraints=0.2292	ranking=5.1044	serialize=0.0069	full=10.5860	cons_viol=0	serialized_bytes=508	canon_tokens=2
+STAGE	Q093	normalize=0.1466	compile=0.2573	retrieval=0.4537	constraints=0.0793	ranking=0.7745	serialize=0.0032	full=1.9554	cons_viol=0	serialized_bytes=476	canon_tokens=2
+STAGE	Q094	normalize=0.1722	compile=0.3495	retrieval=0.9821	constraints=0.2514	ranking=0.5458	serialize=0.0047	full=3.9492	cons_viol=0	serialized_bytes=238	canon_tokens=2
+STAGE	Q095	normalize=0.1293	compile=0.2074	retrieval=0.4823	constraints=0.0721	ranking=3.9250	serialize=0.0062	full=4.1265	cons_viol=0	serialized_bytes=500	canon_tokens=1
+STAGE	Q096	normalize=0.1099	compile=0.1027	retrieval=0.1514	constraints=0.0417	ranking=0.0000	serialize=0.0003	full=16.7180	cons_viol=0	serialized_bytes=11	canon_tokens=1
+inproc_phase=full_search	threads=1	n=96	p50_ms=8.1091	p95_ms=116.7503	p99_ms=312.4844	max_ms=312.4844	p95_target_ms=100.0	p95_pass=false	panics=0
+inproc_phase=full_search	threads=2	n=96	p50_ms=9.7539	p95_ms=127.2673	p99_ms=368.7099	max_ms=368.7099	p95_target_ms=100.0	p95_pass=false	panics=0
+inproc_phase=full_search	threads=4	n=96	p50_ms=10.3344	p95_ms=132.6837	p99_ms=394.5381	max_ms=394.5381	p95_target_ms=100.0	p95_pass=false	panics=0
+inproc_phase=full_search	threads=8	n=96	p50_ms=11.8420	p95_ms=212.7931	p99_ms=559.9139	max_ms=559.9139	p95_target_ms=100.0	p95_pass=false	panics=0
+INPROC_TARGET	full_search_p95<=100ms	worst_ms=212.7931	pass=false
+HTTP_STATUS=RUN server=softline_server server_path=target/release/examples/softline_server port=62412 snapshot_rebuilt_by_server=false
+
+HTTP COLD (single first request per endpoint, before warmup)
+http_cold	endpoint=suggest	status200=1	ms=2.8200
+http_cold	endpoint=partial	status200=1	ms=67.3708
+http_cold	endpoint=full	status200=1	ms=128.0503
+http_cold	endpoint=filtering	status200=1	ms=129.9550
+http_cold	endpoint=recommendations	status200=1	ms=483.7639
+http_warmup_requests=48 (16 queries x suggest/partial/full)
+
+HTTP WARM PHASES (identical fixed query set in every phase)
+endpoint	threads	requests	answered	status200	p50_ms	p95_ms	p99_ms	max_ms	p95_target_ms	p95_pass
+suggest	1	96	96	96	0.2109	0.8691	2.5320	2.5320	30.0	true
+suggest	2	96	96	96	0.3861	2.1760	6.7347	6.7347	30.0	true
+suggest	4	96	96	96	0.2715	0.8751	1.1046	1.1046	30.0	true
+suggest	8	96	96	96	0.3427	1.3934	1.6244	1.6244	30.0	true
+partial	1	96	87	96	13.2952	1217.9042	1645.7523	1645.7523	100.0	false
+partial	2	96	87	96	17.2326	1706.4100	2966.9178	2966.9178	100.0	false
+partial	4	96	87	96	18.3870	1534.0765	2698.6310	2698.6310	100.0	false
+partial	8	96	87	96	25.8938	2148.3572	3242.3457	3242.3457	100.0	false
+full	1	96	87	96	16.9057	1036.0293	1836.0415	1836.0415	100.0	false
+full	2	96	87	96	16.2467	1179.1909	1496.0485	1496.0485	100.0	false
+full	4	96	87	96	18.4783	1278.8447	2279.3285	2279.3285	100.0	false
+full	8	96	87	96	25.3681	1648.4356	2541.9066	2541.9066	100.0	false
+filtering	1	96	73	96	18.0135	1204.9918	1698.9285	1698.9285	100.0	false
+filtering	2	96	73	96	18.9936	1356.7026	1750.8904	1750.8904	100.0	false
+filtering	4	96	73	96	18.4898	1419.9804	2297.0647	2297.0647	100.0	false
+filtering	8	96	73	96	29.6267	1826.3550	2701.0875	2701.0875	100.0	false
+recommendations	1	96	96	96	563.4756	719.6678	865.5726	865.5726	100.0	false
+recommendations	2	96	96	96	801.9685	998.9911	1147.5909	1147.5909	100.0	false
+recommendations	4	96	96	96	805.6516	1056.7472	1122.7830	1122.7830	100.0	false
+recommendations	8	96	96	96	1132.4872	1427.9102	1507.7797	1507.7797	100.0	false
+
+HTTP TARGETS (worst p95 across 1/2/4/8 threads)
+HTTP_TARGET	suggest_p95<=30ms	worst_ms=2.1760	pass=true
+HTTP_TARGET	full_p95<=100ms	worst_ms=1648.4356	pass=false
+HTTP_TARGET	partial_p95<=100ms	worst_ms=2148.3572	pass=false
+http_server_exit=still-running(killed-by-guard)
+
+LIMITATIONS
+1. Stage timings are public-API proxies; they are not internal `src/` instrumentation and do not sum to the full-search latency.
+2. Ranking proxy uses an empty IntentResolution::default(); production ranking uses intent-aware features. Treat it as an upper-bound proxy for feature computation only.
+3. Serialization proxy is example-local JSON, not the server's card_json/facets/explanation serializer.
+4. HTTP latency includes connection setup, server-side search/filter/explanation/analytics, response serialization and loopback transfer.
+5. Queries are authored/derived from the catalogue, not real Softline user traffic; targets apply only to this fixed workload and concurrency.
+6. Cold values are single first-request samples, not percentiles; warm percentiles come from the measured phases above.
+total_wall_ms=290934 output=research/results/profile-stages.txt

@@ -1,0 +1,993 @@
+EAR SEARCH — POOLED FAIR COMPARISON (PRELIMINARY MECHANICAL JUDGMENTS)
+judgment_source=PRELIMINARY-MECHANICAL; human_expert_judgment=NO; training_on_pool=NO
+date_utc=2026-11-28T01:26:59Z
+hardware=arch=aarch64 os=macos os_version=27.2 cpu=Apple M5 logical_cpus=10 parallelism=10 memory_bytes=17179869184
+feed=Mindbox.yml.gz.xml
+feed_sha256=27eaec9e77942c61d58b3c04dcaa8991c707dc0fcb64a6442a7408d9908cb148
+dataset=datasets/expert-queries.jsonl=expert-regression sha256=d5f0c313101e4c93afdf2222bc7f5de22366a9fa62305b98c7d505f161e270f6 lines=115
+dataset=datasets/blind-queries.jsonl=blind sha256=02d9ac200db6a0f2493bac9b468084a9919d4358d69b347559ad4620b4b2342c lines=171
+pool=datasets/eval-pool.jsonl pool_rows=286
+workload=286 queries (115 expert + 171 blind), candidate_depth=40, k_filtered=10, threads=1, seed_xor=0x504F4F4C45442D31
+manifest_match=true docs=136040 offers=136040 available=44601 zero_price=80269 groups=4413
+timing_ms: import=2434 build_or_load=14791 all_three_systems=23569
+
+SYSTEMS
+EXACT=literal substring of folded query tokens (len>=2) plus full-query substring bonus in folded title+sku+category
+BM25F=Index::search_bm25f(tokenize(query)) — no language layer, no constraints
+EAR=SearchEngine::search_diverse_ranked(query, Context::default(), k=40, max_per_group=1) — production ranking, identical candidate depth
+FILTER=extract_constraints(query) + document_satisfies(constraints, document) applied to ALL THREE lists after candidate retrieval, then truncate to 10; no weight training
+
+METRICS
+strict_p4=fraction of top-4 items carrying the original SKU/title label (comparable to earlier reports)
+pooled_p4=fraction of top-4 items with mechanical grade>=2 (original label or strong text match)
+any_rel_p4=fraction of top-4 items with grade>=1 (includes category+attribute fallback)
+ndcg10=graded gains 3/2/1/0 from the pooled judgments; IDCG built from all pooled items for that query (pool-relative, not full catalogue)
+zrr_raw/zrr_filtered=zero-result rate before/after the identical filter pipeline
+raw_viol=items with violated constraints in raw top-10 / checked items; post_viol=same after filtering (expected 0)
+removed=top-10 items removed by filtering (the same items counted in raw_viol); emptied=queries whose raw list became empty after filtering
+no_suitable_item=query with no resolvable original label AND no document in the whole catalogue with mechanical grade>=2 (strict proxy, listed separately)
+
+AGGREGATE (all 286 queries)
+system	q	strict_p4	pooled_p4	any_rel_p4	ndcg10	zrr_raw	zrr_filtered	raw_viol	post_viol	removed	emptied
+EXACT	q=286	strict_p4=0.2080	pooled_p4=0.4126	any_rel_p4=0.6128	ndcg10=0.5815	zrr_raw=0.1119	zrr_filtered=0.1643	raw_viol=0.2417	post_viol=0.0000	removed=579	emptied=15
+BM25F	q=286	strict_p4=0.2194	pooled_p4=0.4283	any_rel_p4=0.6460	ndcg10=0.5990	zrr_raw=0.1224	zrr_filtered=0.1469	raw_viol=0.2266	post_viol=0.0000	removed=527	emptied=7
+EAR	q=286	strict_p4=0.1879	pooled_p4=0.2990	any_rel_p4=0.4607	ndcg10=0.4320	zrr_raw=0.0839	zrr_filtered=0.0839	raw_viol=0.0000	post_viol=0.0000	removed=0	emptied=0
+
+ANSWERABLE-ONLY (queries with a suitable catalogue item)
+system	q	strict_p4	pooled_p4	any_rel_p4	ndcg10	zrr_raw	zrr_filtered	raw_viol	post_viol	removed	emptied
+EXACT	q=286	strict_p4=0.2080	pooled_p4=0.4126	any_rel_p4=0.6128	ndcg10=0.5815	zrr_raw=0.1119	zrr_filtered=0.1643	raw_viol=0.2417	post_viol=0.0000	removed=579	emptied=15
+BM25F	q=286	strict_p4=0.2194	pooled_p4=0.4283	any_rel_p4=0.6460	ndcg10=0.5990	zrr_raw=0.1224	zrr_filtered=0.1469	raw_viol=0.2266	post_viol=0.0000	removed=527	emptied=7
+EAR	q=286	strict_p4=0.1879	pooled_p4=0.2990	any_rel_p4=0.4607	ndcg10=0.4320	zrr_raw=0.0839	zrr_filtered=0.0839	raw_viol=0.0000	post_viol=0.0000	removed=0	emptied=0
+
+NO-SUITABLE-ITEM-ONLY (reported separately, not a system failure)
+system	q	strict_p4	pooled_p4	any_rel_p4	ndcg10	zrr_raw	zrr_filtered	raw_viol	post_viol	removed	emptied
+EXACT	q=0	strict_p4=0.0000	pooled_p4=0.0000	any_rel_p4=0.0000	ndcg10=0.0000	zrr_raw=0.0000	zrr_filtered=0.0000	raw_viol=0.0000	post_viol=0.0000	removed=0	emptied=0
+BM25F	q=0	strict_p4=0.0000	pooled_p4=0.0000	any_rel_p4=0.0000	ndcg10=0.0000	zrr_raw=0.0000	zrr_filtered=0.0000	raw_viol=0.0000	post_viol=0.0000	removed=0	emptied=0
+EAR	q=0	strict_p4=0.0000	pooled_p4=0.0000	any_rel_p4=0.0000	ndcg10=0.0000	zrr_raw=0.0000	zrr_filtered=0.0000	raw_viol=0.0000	post_viol=0.0000	removed=0	emptied=0
+
+BY SOURCE
+source=blind
+system	q	strict_p4	pooled_p4	any_rel_p4	ndcg10	zrr_raw	zrr_filtered	raw_viol	post_viol	removed	emptied
+EXACT	q=171	strict_p4=0.1857	pooled_p4=0.3947	any_rel_p4=0.5439	ndcg10=0.5419	zrr_raw=0.1228	zrr_filtered=0.1696	raw_viol=0.2591	post_viol=0.0000	removed=356	emptied=8
+BM25F	q=171	strict_p4=0.2266	pooled_p4=0.4327	any_rel_p4=0.6272	ndcg10=0.6090	zrr_raw=0.1345	zrr_filtered=0.1579	raw_viol=0.2523	post_viol=0.0000	removed=334	emptied=4
+EAR	q=171	strict_p4=0.1330	pooled_p4=0.2500	any_rel_p4=0.3933	ndcg10=0.3770	zrr_raw=0.1053	zrr_filtered=0.1053	raw_viol=0.0000	post_viol=0.0000	removed=0	emptied=0
+source=expert-regression
+system	q	strict_p4	pooled_p4	any_rel_p4	ndcg10	zrr_raw	zrr_filtered	raw_viol	post_viol	removed	emptied
+EXACT	q=115	strict_p4=0.2413	pooled_p4=0.4391	any_rel_p4=0.7152	ndcg10=0.6404	zrr_raw=0.0957	zrr_filtered=0.1565	raw_viol=0.2182	post_viol=0.0000	removed=223	emptied=7
+BM25F	q=115	strict_p4=0.2087	pooled_p4=0.4217	any_rel_p4=0.6739	ndcg10=0.5842	zrr_raw=0.1043	zrr_filtered=0.1304	raw_viol=0.1926	post_viol=0.0000	removed=193	emptied=3
+EAR	q=115	strict_p4=0.2696	pooled_p4=0.3717	any_rel_p4=0.5609	ndcg10=0.5136	zrr_raw=0.0522	zrr_filtered=0.0522	raw_viol=0.0000	post_viol=0.0000	removed=0	emptied=0
+
+LABEL COVERAGE
+queries=286	expected_empty_after_resolution=0	unresolved_sku_strings=0	nsic_queries=0	retrieval_gap_queries=50
+
+QUERIES WITH NO SUITABLE ITEM IN CATALOGUE
+pool_id	source	query	category	kind	nsic
+NONE (every query has at least one resolvable original label in the catalogue; this is not the same as every system finding it)
+
+RETRIEVAL GAP (catalogue has a labelled item, but no system returned a grade>=2 item)
+pool_id	source	query	category	kind	reason
+P002	expert-regression	сервак депо	server	slang	catalogue_has_label_no_system_strong_hit
+P017	expert-regression	серверное железо	server	slang	catalogue_has_label_no_system_strong_hit
+P018	expert-regression	комплектующие для сервера	server	ordinary	catalogue_has_label_no_system_strong_hit
+P019	expert-regression	вентилятор для сервера	server	ordinary	catalogue_has_label_no_system_strong_hit
+P033	expert-regression	оперативная память без kingston	memory	negation	catalogue_has_label_no_system_strong_hit
+P034	expert-regression	оперативка для сервера	memory	ordinary	catalogue_has_label_no_system_strong_hit
+P040	expert-regression	yjene,er	laptop	layout	catalogue_has_label_no_system_strong_hit
+P051	expert-regression	rjvvenfnjh	network	layout	catalogue_has_label_no_system_strong_hit
+P065	expert-regression	fynbdbhec	antivirus	layout	catalogue_has_label_no_system_strong_hit
+P069	expert-regression	антивирус до 2000	antivirus	price	catalogue_has_label_no_system_strong_hit
+P070	expert-regression	антивирус без dr.web	antivirus	negation	catalogue_has_label_no_system_strong_hit
+P071	expert-regression	касперски ендпоинт	antivirus	typo	catalogue_has_label_no_system_strong_hit
+P075	expert-regression	антивирусная защита для сервера	antivirus	ordinary	catalogue_has_label_no_system_strong_hit
+P091	expert-regression	финридер	software	typo	catalogue_has_label_no_system_strong_hit
+P096	expert-regression	резервная копия сервера	software	ordinary	catalogue_has_label_no_system_strong_hit
+P098	expert-regression	аналог вмware	software	ordinary	catalogue_has_label_no_system_strong_hit
+P119	blind	принтер кенон	printer	typo	catalogue_has_label_no_system_strong_hit
+P125	blind	тонер hp	cartridge	ordinary	catalogue_has_label_no_system_strong_hit
+P132	blind	аккумулятор для ups	ups_battery	slang	catalogue_has_label_no_system_strong_hit
+P133	blind	батарея apc до 20000	ups_battery	price	catalogue_has_label_no_system_strong_hit
+P134	blind	сменная батарея без apc	ups_battery	negation	catalogue_has_label_no_system_strong_hit
+P142	blind	камерка	camera	slang	catalogue_has_label_no_system_strong_hit
+P151	blind	сетевой диск	nas	slang	catalogue_has_label_no_system_strong_hit
+P161	blind	web camera	gadgets	typo	catalogue_has_label_no_system_strong_hit
+P163	blind	бокс для диска	portable_storage	slang	catalogue_has_label_no_system_strong_hit
+P175	blind	drel makita	tools	typo	catalogue_has_label_no_system_strong_hit
+P182	blind	kr eslo	furniture	typo	catalogue_has_label_no_system_strong_hit
+P192	blind	последовательный порт компонент	devtools	characteristic	catalogue_has_label_no_system_strong_hit
+P193	blind	difdog	devtools	typo	catalogue_has_label_no_system_strong_hit
+P195	blind	powernurbs	design	ordinary	catalogue_has_label_no_system_strong_hit
+P198	blind	32372	design	sku	catalogue_has_label_no_system_strong_hit
+P206	blind	вине етерсофт	system_software	typo	catalogue_has_label_no_system_strong_hit
+P207	blind	48124	system_software	sku	catalogue_has_label_no_system_strong_hit
+P208	blind	монитор последовательного порта	system_software	characteristic	catalogue_has_label_no_system_strong_hit
+P210	blind	программа без wine	system_software	negation	catalogue_has_label_no_system_strong_hit
+P213	blind	100751	multimedia	sku	catalogue_has_label_no_system_strong_hit
+P220	blind	облачная безопасность	saas	characteristic	catalogue_has_label_no_system_strong_hit
+P222	blind	карты europa	navigation	typo	catalogue_has_label_no_system_strong_hit
+P223	blind	39331	navigation	sku	catalogue_has_label_no_system_strong_hit
+P230	blind	538541	ai	sku	catalogue_has_label_no_system_strong_hit
+P235	blind	телефон с двумя трубками	telephony	characteristic	catalogue_has_label_no_system_strong_hit
+P237	blind	телефон без panasonic	telephony	negation	catalogue_has_label_no_system_strong_hit
+P256	blind	все в одном компьютер	desktop	characteristic	catalogue_has_label_no_system_strong_hit
+P272	blind	173820	remote_access	sku	catalogue_has_label_no_system_strong_hit
+P273	blind	удаленка	remote_access	slang	catalogue_has_label_no_system_strong_hit
+P275	blind	skanner	retail	typo	catalogue_has_label_no_system_strong_hit
+P278	blind	сканер без zebra	retail	negation	catalogue_has_label_no_system_strong_hit
+P282	blind	crfyth	retail	layout	catalogue_has_label_no_system_strong_hit
+P283	blind	lhtkm	tools	layout	catalogue_has_label_no_system_strong_hit
+P284	blind	vjyj,kjr	desktop	layout	catalogue_has_label_no_system_strong_hit
+
+RAW PER-QUERY ROWS
+row_id	source	query	judgment	category	kind	exp	unresolved	nsic	EXACT	BM25F	EAR
+ROW	P001	expert-regression	серверы	MECHANICAL	cat=server	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[id:20070:g2,id:20071:g2,id:20072:g2,id:20073:g2]	BM25F[id:20070:g2,id:20071:g2,id:20072:g2,id:20073:g2]	EAR[3470S2A_1:g3,3470E2A_6:g3,3470Z1A_4:g1,DEPO Storm 3470U1A:g3]
+ROW	P002	expert-regression	сервак депо	MECHANICAL	cat=server	kind=slang	exp=3	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[id:209735:g0,STNRD-25_SWMS:g0,STNRD-25_SWCLDDB:g0,PRO-10_ITEXP:g0]
+ROW	P003	expert-regression	серверр	MECHANICAL	cat=server	kind=typo	exp=4	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[3470S2A_1:g3,3470E2A_6:g0,3470Z1A_4:g0,DEPO Storm 3470U1A:g3]
+ROW	P004	expert-regression	serwer	MECHANICAL	cat=server	kind=typo	exp=3	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[3470S2A_1:g3,3470E2A_6:g0,3470Z1A_4:g0,DEPO Storm 3470U1A:g3]
+ROW	P005	expert-regression	rack сервер supermicro	MECHANICAL	cat=server	kind=brand	exp=2	unresolved=0	nsic=0	EXACT[SYS-621P-TRT.:g3,SYS-621P-TR.:g3]	BM25F[SYS-621P-TRT.:g3,SYS-621P-TR.:g3,CBL-SAST-1276F-100:g0,CBL-SAST-1271F-100:g0]	EAR[SYS-621P-TRT.:g3,SYS-621P-TR.:g3]
+ROW	P006	expert-regression	сервер depo storm	MECHANICAL	cat=server	kind=brand	exp=3	unresolved=0	nsic=0	EXACT[3470S2A_1:g2,3470S2A_2:g2,3470S2A_3:g2,3470E2A_6:g2]	BM25F[DEPO Storm 3470U1A:g3,DEPO Storm 3470G2A:g3,DEPO Storm 3470Z1A:g3,3470S2A_1:g2]	EAR[DEPO Storm 3470U1A:g3,DEPO Storm 3470G2A:g3,DEPO Storm 3470Z1A:g3,3470S2A_1:g2]
+ROW	P007	expert-regression	сервер inferit	MECHANICAL	cat=server	kind=brand	exp=4	unresolved=0	nsic=0	EXACT[IFS 00909:g3,IFS 00908:g3,IFS 00911:g3,IFS 00912:g3]	BM25F[IFS 00909:g3,IFS 00910:g2,IFS 00908:g3,IFS 00912:g3]	EAR[IFS 00909:g3,IFS 00910:g2,IFS 00908:g3,IFS 00912:g3]
+ROW	P008	expert-regression	supermicro 621p	MECHANICAL	cat=server	kind=prefix	exp=2	unresolved=0	nsic=0	EXACT[SYS-621P-TRT.:g3,SYS-621P-TR.:g3]	BM25F[SYS-621P-TRT.:g3,SYS-621P-TR.:g3]	EAR[SYS-621P-TRT.:g3,SYS-621P-TR.:g3]
+ROW	P009	expert-regression	supermicro SYS-621P-TRT	MECHANICAL	cat=server	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[SYS-621P-TRT.:g3]	BM25F[SYS-621P-TRT.:g3]	EAR[SYS-621P-TRT.:g3]
+ROW	P010	expert-regression	sys 621p tr	MECHANICAL	cat=server	kind=sku	exp=2	unresolved=0	nsic=0	EXACT[SYS-621P-TRT.:g3,SYS-621P-TR.:g3]	BM25F[SYS-621P-TR.:g3,SYS-621P-TRT.:g3]	EAR[SYS-621P-TR.:g3]
+ROW	P011	expert-regression	сервер до 1100000	MECHANICAL	cat=server	kind=price	exp=4	unresolved=0	nsic=0	EXACT[id:15628:g1,id:15629:g1,id:15630:g1,id:15631:g1]	BM25F[1652:g1,1698:g1,1697:g1,1694:g1]	EAR[DEPO Storm 3470Z1A:g3,SYS-621P-TRT.:g1,SYS-621P-TR.:g3,IFS 00912:g3]
+ROW	P012	expert-regression	сервер без DEPO	MECHANICAL	cat=server	kind=negation	exp=4	unresolved=0	nsic=0	EXACT[KL4313RAKDE:g1,KL4313RAMDE:g1,KL4313RANDE:g1,KL4313RAPDE:g1]	BM25F[00031-ДПП-СТ-БЛ:g1,1650:g1,1627:g1,1626:g1]	EAR[SYS-621P-TRT.:g3,SYS-621P-TR.:g3,IFS 00909:g3,IFS 00910:g1]
+ROW	P013	expert-regression	серверная платформа asus	MECHANICAL	cat=server	kind=brand	exp=3	unresolved=0	nsic=0	EXACT[90SF02I4-M003C0:g1]	BM25F[90IG09N0-MO0B10:g0,EBP15:g0,EBG15:g0,EBG19P:g0]	EAR[]
+ROW	P014	expert-regression	шасси supermicro 2u	MECHANICAL	cat=server	kind=characteristic	exp=3	unresolved=0	nsic=0	EXACT[CSE-825BTQC-R1K23LPB:g3,CSE-826BE1C-R609JBOD:g3,CSE-825TQC-R1K03LPB:g3,CSE-825TQC-R802LPB:g2]	BM25F[CSE-825BTQC-R1K23LPB:g3,CSE-826BE1C-R609JBOD:g3,CSE-825TQC-R1K03LPB:g3,CSE-825TQC-R802LPB:g2]	EAR[CSE-825BTQC-R1K23LPB:g3,CSE-826BE1C-R609JBOD:g3,CSE-825TQC-R1K03LPB:g3,CSE-825TQC-R802LPB:g2]
+ROW	P015	expert-regression	микросервер depo	MECHANICAL	cat=server	kind=brand	exp=1	unresolved=0	nsic=0	EXACT[1040C2X OP/N3060/4GB3SL1/1DT240/CC/4GLAN/BKT/CAR1S:g3,3470S2A_1:g1,3470S2A_2:g1,3470S2A_3:g1]	BM25F[1040C2X OP/N3060/4GB3SL1/1DT240/CC/4GLAN/BKT/CAR1S:g3,2082MX OP/L2/8x100MRJ/2x1GbC/ONS1SW:g0,2244RK OP/L2/24x1RJ/2xC/2x1S/KIT/ONS1SW:g0,2244RK L2/24x1RJ/2xC/2x1S/KIT/ONS1SW:g0]	EAR[1040C2X OP/N3060/4GB3SL1/1DT240/CC/4GLAN/BKT/CAR1S:g3]
+ROW	P016	expert-regression	стойка серверная 42u	MECHANICAL	cat=server	kind=characteristic	exp=1	unresolved=0	nsic=0	EXACT[id:40984:g1,id:40985:g1,id:41755:g1,id:41756:g1]	BM25F[1901-64212-1P-2P-4М-V-R:g3,MB-FloorStand-650:g1,MB-FloorStand-860:g1,MB-FloorStand-650Т:g1]	EAR[MBP20HVIEC6:g0,id:39330:g0,id:39331:g0,id:39332:g0]
+ROW	P017	expert-regression	серверное железо	MECHANICAL	cat=server	kind=slang	exp=3	unresolved=0	nsic=0	EXACT[id:1465:g1,id:1466:g1,id:1467:g1,id:1468:g1]	BM25F[id:112710:g0,id:112711:g0,id:195138:g1,id:195139:g1]	EAR[id:39330:g0,id:39331:g0,id:39332:g0,id:39333:g0]
+ROW	P018	expert-regression	комплектующие для сервера	MECHANICAL	cat=server	kind=ordinary	exp=4	unresolved=0	nsic=0	EXACT[id:8746:g1,id:8747:g1,id:8749:g1,id:8750:g1]	BM25F[id:444276:g1,id:444277:g1,id:444278:g1,id:444279:g1]	EAR[05-50031-00:g0,B-ATZC:g0,403-BCRZ:g0,RSC-R2UW-4E8:g0]
+ROW	P019	expert-regression	вентилятор для сервера	MECHANICAL	cat=server	kind=ordinary	exp=2	unresolved=0	nsic=0	EXACT[id:8746:g1,id:8747:g1,id:8749:g1,id:8750:g1]	BM25F[R-FL12-BKAPN1-G:g0,R-FT12-BKWPN1-G:g0,R-FD14-BKNPN1-G:g0,TL-9015:g0]	EAR[]
+ROW	P020	expert-regression	серверные опции dell	MECHANICAL	cat=server	kind=brand	exp=4	unresolved=0	nsic=0	EXACT[450-AKML:g3,412-AAVEt:g3,450-AMJZ:g3,WH5D2:g3]	BM25F[412-AAVEt:g3,450-AKML:g3,WH5D2:g3,450-AMJZ:g3]	EAR[412-AAVEt:g3,450-AKML:g3,WH5D2:g3,450-AMJZ:g3]
+ROW	P021	expert-regression	supermicro шасси 4u	MECHANICAL	cat=server	kind=characteristic	exp=2	unresolved=0	nsic=0	EXACT[CSE-846BE1C-R1K23B:g3,CSE-743AC-1K26B-SQ:g3,CSE-847E1C-R1K23JBOD:g2,CSE-825BTQC-R1K23LPB:g2]	BM25F[CSE-846BE1C-R1K23B:g3,CSE-847E1C-R1K23JBOD:g2,CSE-743AC-1K26B-SQ:g3,AS -4125GS-TNRT:g2]	EAR[CSE-846BE1C-R1K23B:g3,CSE-847E1C-R1K23JBOD:g2,CSE-743AC-1K26B-SQ:g3,AS -4125GS-TNRT:g2]
+ROW	P022	expert-regression	оперативная память	MECHANICAL	cat=memory	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[PV38G160C9K:g2,PV38G160C0:g2,PV316G160C0K:g2,PV316G160C9K:g2]	BM25F[KVR32N22D8/16:g3,KS3200D4P13508G:g2,CT32G56C46U5:g2,KS3200D4N12016G:g2]	EAR[KVR32N22D8/16:g3,KVR16N11S8/4WP:g2,KVR16N11H/8WP:g2,KS3200D4P13508G:g2]
+ROW	P023	expert-regression	оперативка кингстон	MECHANICAL	cat=memory	kind=slang	exp=3	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[KVR32N22D8/16:g3,KVR16N11S8/4WP:g0,KVR16N11H/8WP:g3,KVR56U46BS6-8:g0]
+ROW	P024	expert-regression	gfvznm	MECHANICAL	cat=memory	kind=layout	exp=3	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[KVR32N22D8/16:g3,KVR16N11S8/4WP:g0,KVR16N11H/8WP:g0,KS3200D4P13508G:g0]
+ROW	P025	expert-regression	память кингстон ddr4	MECHANICAL	cat=memory	kind=brand	exp=2	unresolved=0	nsic=0	EXACT[PVS432G320C6K:g1,FL3200D4U22-32G:g1,id:367629:g1,FL3200D4U22S-16G:g1]	BM25F[KS3200D4P13508G:g1,KS3200D4P13504G:g1,DGMAD42666016S:g1,NTBSD4P26SP-04:g1]	EAR[KVR32S22S8/8:g3,KSM32RS4/32HCR:g1,KSM32RD4/64MFR:g1,KSM32RS4/32MFR:g1]
+ROW	P026	expert-regression	ddr5 16gb	MECHANICAL	cat=memory	kind=characteristic	exp=3	unresolved=0	nsic=0	EXACT[DGMAD54800016S:g2,DGMAD55600016S:g2,DGMAS54800016S:g2,KS5600D5P11016G:g2]	BM25F[DGMAD55600016S:g2,KS5600D5P11016G:g2,AU16GHB56CVBBGH:g2,DGMAD54800016S:g2]	EAR[DGMAD55600016S:g2,KS5600D5P11016G:g2,AU16GHB56CVBBGH:g2,DGMAD54800016S:g2]
+ROW	P027	expert-regression	kingston fury 32gb	MECHANICAL	cat=memory	kind=brand	exp=2	unresolved=0	nsic=0	EXACT[KF552C40BB2A-32:g2,KCP556UD8-32:g1,KSM32RS4/32HCR:g1,KF548S38IBK2-32:g1]	BM25F[KF552C40BB2A-32:g2,KF548S38IBK2-32:g1,KSM32RS4/32HCR:g1,KF556S40IBK2-32:g1]	EAR[KF552C40BB2A-32:g2]
+ROW	P028	expert-regression	KVR32N22D8/16	MECHANICAL	cat=memory	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[KVR32N22D8/16:g3]	BM25F[KVR32N22D8/16:g3]	EAR[KVR32N22D8/16:g3]
+ROW	P029	expert-regression	память до 5000	MECHANICAL	cat=memory	kind=price	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[NTBSD4P26SP-04:g3,DGMAS31600004D:g1,DGMAS31600004S:g1,DGMAS31600008D:g1]	EAR[KVR16N11S8/4WP:g3,NTBSD4P26SP-04:g3,DGMAS31600004D:g1,DGMAS31600004S:g1]
+ROW	P030	expert-regression	оперативка для ноутбука ddr4	MECHANICAL	cat=memory	kind=characteristic	exp=1	unresolved=0	nsic=0	EXACT[]	BM25F[CT32G4SFD832A:g1,KS3200D4P13508G:g1,KS3200D4P13504G:g1,DGMAD42666016S:g1]	EAR[AD4S32008G22-SGN:g1,KVR32S22S8/8:g1,FL3200D4S22-4G:g3,DGMAS42666032D:g1]
+ROW	P031	expert-regression	память ddr3 8gb	MECHANICAL	cat=memory	kind=characteristic	exp=3	unresolved=0	nsic=0	EXACT[PV38G160C0:g3,KVR16N11H/8WP:g3,DGMAS31600008D:g2,KS1600D3P15008G:g2]	BM25F[KS1600D3P15008G:g2,PV38G160C0:g3,KVR16N11H/8WP:g3,DGMAS31600008D:g2]	EAR[KVR16N11H/8WP:g3,KS1600D3P15008G:g2,PV38G160C0:g3]
+ROW	P032	expert-regression	патриот ддр4 32	MECHANICAL	cat=memory	kind=typo	exp=2	unresolved=0	nsic=0	EXACT[]	BM25F[KVR32N22D8/32:g0]	EAR[PVS432G320C6K:g3,PVE2432G320C8K:g3,AD4U320016G22-SGN:g0,DGMAS42666032D:g0]
+ROW	P033	expert-regression	оперативная память без kingston	MECHANICAL	cat=memory	kind=negation	exp=4	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[KS3200D4P13508G:g1,CT32G56C46U5:g1,KS3200D4N12016G:g1,NTBSD4P26SP-04:g1]
+ROW	P034	expert-regression	оперативка для сервера	MECHANICAL	cat=memory	kind=ordinary	exp=4	unresolved=0	nsic=0	EXACT[id:8746:g0,id:8747:g0,id:8749:g0,id:8750:g0]	BM25F[id:444276:g0,id:444277:g0,id:444278:g0,id:444279:g0]	EAR[RAM-4GDR4A0-UD-2400:g0,RB922UAGS-5HPacD:g0,id:200272:g0,BP8000DN:g0]
+ROW	P035	expert-regression	серверная память ddr5 64gb	MECHANICAL	cat=memory	kind=characteristic	exp=4	unresolved=0	nsic=0	EXACT[KSM64R52BD4-64MD:g3,KF552C40BB2K2-64:g1,M321R8GA0EB2-CCPKC:g3,HMCG94MEBRA121N:g3]	BM25F[M321R8GA0EB2-CCPKC:g3,HMCG94AGBRA628N:g1,HMCG94MEBRA121N:g3,M321R8GA0BB0-CQKDS:g3]	EAR[]
+ROW	P036	expert-regression	ноутбук	MECHANICAL	cat=laptop	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[BU-LCP156-B114:g1,BU-LCP156-B208:g1,BU-LCP156-B214:g1,BU-LCP156-B214H:g1]	BM25F[id:125344:g2,90NR0NJ7-M001J0:g2,9S7-1587C1-617:g2,149700:g2]	EAR[ASCON_ОО-0072420:g0,ASCON_ОО-0056254:g0,ASCON_PPO1_ОО-0072148:g0]
+ROW	P037	expert-regression	ноутбук леново	MECHANICAL	cat=laptop	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[BU-LCP156-B114:g1,BU-LCP156-B208:g1,BU-LCP156-B214:g1,BU-LCP156-B214H:g1]	BM25F[id:125344:g1,90NR0NJ7-M001J0:g1,9S7-1587C1-617:g1,149700:g1]	EAR[83A100BVRU:g3,82RK013NRK:g3,21KH00SMEV:g3,21SG0033GQ:g3]
+ROW	P038	expert-regression	ноутбук thinkbook	MECHANICAL	cat=laptop	kind=brand	exp=4	unresolved=0	nsic=0	EXACT[21KH00SMEV:g3,21KH001ERU_32G:g3,21SG0033GQ:g3,21SG003DGQ:g2]	BM25F[21KH00SMEV:g3,21KH001ERU_32G:g3,21SG0033GQ:g3,21SG003DGQ:g2]	EAR[21KH00SMEV:g3,21SG0033GQ:g3,21SG003DGQ:g2,21SH002VGQ:g2]
+ROW	P039	expert-regression	ноутбук asus	MECHANICAL	cat=laptop	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[90NX0801-M00EU0:g3,90NB10N3-M02KZ0:g3,90NR0NJ7-M001J0:g3,90NR0NN1-M00310:g3]	BM25F[90NR0NJ7-M001J0:g3,90NX0801-M00EU0:g3,90NR0NN1-M00310:g3,90NX0801-M00EU0:g3]	EAR[90NR0NJ7-M001J0:g3,90NX0801-M00EU0:g3,90NR0NN1-M00310:g3,90NB10N3-M02KZ0:g3]
+ROW	P040	expert-regression	yjene,er	MECHANICAL	cat=laptop	kind=layout	exp=3	unresolved=0	nsic=0	EXACT[id:426:g0,id:427:g0,id:428:g0,id:444:g0]	BM25F[ER-GN30-K520:g0,ER-GB42-K520:g0,DS3678-ER3U42A2SVC:g0,ER-X-SFP:g0]	EAR[21KH00SMEV:g0,90NX0801-M00EU0:g0,21SG0033GQ:g0,21SG003DGQ:g0]
+ROW	P041	expert-regression	ноут	MECHANICAL	cat=laptop	kind=prefix	exp=4	unresolved=0	nsic=0	EXACT[BU-LCP156-B114:g1,BU-LCP156-B208:g1,BU-LCP156-B214:g1,BU-LCP156-B214H:g1]	BM25F[]	EAR[id:456804:g0,id:232708:g0,id:430593:g0,id:528987:g0]
+ROW	P042	expert-regression	ноутбук core i5	MECHANICAL	cat=laptop	kind=characteristic	exp=3	unresolved=0	nsic=0	EXACT[id:432851:g2,83A100BVRU:g3,21KH00SMEV:g3,21KH001ERU_32G:g2]	BM25F[149700:g2,83A100BVRU:g3,21KH00SMEV:g3,90NB10N3-M02KZ0:g3]	EAR[149700:g2,83A100BVRU:g3,21KH00SMEV:g3,90NB10N3-M02KZ0:g3]
+ROW	P043	expert-regression	ноутбук до 100000	MECHANICAL	cat=laptop	kind=price	exp=6	unresolved=0	nsic=0	EXACT[RID36L-CT-100000FR:g0,RID36A-CT-100000FR:g0,RID36N-CT-100000FR:g0,TDMPXS-CT-10000000:g0]	BM25F[149700:g1,71005000824:g1,83A100BVRU:g3,82RK013NRK:g3]	EAR[ASCON_ОО-0072870:g0,ASCON_ОО-0056254:g0,ASCON_PPO1_ОО-0072148:g0]
+ROW	P044	expert-regression	ноутбук без asus	MECHANICAL	cat=laptop	kind=negation	exp=4	unresolved=0	nsic=0	EXACT[id:2167:g0,id:2168:g0,id:2169:g0,id:2170:g0]	BM25F[9S7-1587C1-617:g1,149700:g1,83A100BVRU:g3,3THK3KZ893SD:g1]	EAR[ASCON_ОО-0072420:g0,ASCON_ОО-0056254:g0,ASCON_PPO1_ОО-0072148:g0]
+ROW	P045	expert-regression	8Z4M8AV	MECHANICAL	cat=laptop	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[8Z4M8AV:g3]	BM25F[8Z4M8AV:g3]	EAR[8Z4M8AV:g3]
+ROW	P046	expert-regression	hp probook 440	MECHANICAL	cat=laptop	kind=brand	exp=2	unresolved=0	nsic=0	EXACT[8Z4M8AV:g3,A38BCET#BH5:g3,id:254677:g1,A38BGET:g1]	BM25F[8Z4M8AV:g3,A38BCET#BH5:g3,id:254677:g1,A38BGET:g1]	EAR[8Z4M8AV:g3,A38BCET#BH5:g3]
+ROW	P047	expert-regression	ноутбук асер аспайр	MECHANICAL	cat=laptop	kind=typo	exp=3	unresolved=0	nsic=0	EXACT[BU-LCP156-B114:g1,BU-LCP156-B208:g1,BU-LCP156-B214:g1,BU-LCP156-B214H:g1]	BM25F[id:125344:g1,90NR0NJ7-M001J0:g1,9S7-1587C1-617:g1,149700:g1]	EAR[21KH00SMEV:g1,90NX0801-M00EU0:g1,NX.KDEER.00M:g3,NX.EGYER.00R:g3]
+ROW	P048	expert-regression	ноутбук ryzen 7	MECHANICAL	cat=laptop	kind=characteristic	exp=4	unresolved=0	nsic=0	EXACT[id:254677:g2,90NR0JY1-M002E0:g1,NX.KDEER.00M:g2,90NR0NJ7-M001J0:g2]	BM25F[71005000824:g3,90NR0NJ7-M001J0:g2,3THK3KZ893SD:g3,3VHK3KZ893SD:g2]	EAR[71005000824:g3,3THK3KZ893SD:g3,90NR0NN1-M00310:g3,21M5S09E00:g3]
+ROW	P049	expert-regression	коммутатор	MECHANICAL	cat=network	kind=ordinary	exp=4	unresolved=0	nsic=0	EXACT[DES-1008D/L2B:g3,TL-SF1005D:g3,TL-SF1008P:g2,TL-SF1016:g3]	BM25F[SFN2200-24T4X:g2,SFN2200-24P4X:g2,SFN3300-48T4X-2AC:g2,SFN3300-48P4X-2AC-H:g2]	EAR[SNR-S5210G-24TX-POE:g2,SNR-S5310G-48TX:g2,SNR-S5210X-8F-UPS:g2,SNR-S5110G-24TX:g2]
+ROW	P050	expert-regression	коммутатор tp-link	MECHANICAL	cat=network	kind=brand	exp=4	unresolved=0	nsic=0	EXACT[TL-SF1005D:g3,TL-SF1008P:g3,TL-SF1016:g3,TL-SF1016D:g2]	BM25F[OC300:g2,LS1005G:g2,OC200:g2,LS105G:g2]	EAR[OC300:g2,LS1005G:g2,OC200:g2,LS105G:g2]
+ROW	P051	expert-regression	rjvvenfnjh	MECHANICAL	cat=network	kind=layout	exp=3	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[SNR-S5210G-24TX-POE:g0,SNR-S5310G-48TX:g0,SNR-S5210X-8F-UPS:g0,SNR-S5110G-24TX:g0]
+ROW	P052	expert-regression	tp link гигабитный коммутатор	MECHANICAL	cat=network	kind=characteristic	exp=4	unresolved=0	nsic=0	EXACT[TL-SF1005D:g1,TL-SF1008P:g1,TL-SF1016:g1,TL-SF1016D:g1]	BM25F[OC300:g1,LS1005G:g1,OC200:g1,LS105G:g1]	EAR[TL-SF1005D:g1,TL-SF1008P:g1,TL-SF1016:g1,TL-SF1016D:g1]
+ROW	P053	expert-regression	TL-SF1005D	MECHANICAL	cat=network	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[TL-SF1005D:g3]	BM25F[TL-SF1005D:g3]	EAR[TL-SF1005D:g3]
+ROW	P054	expert-regression	wifi роутер	MECHANICAL	cat=network	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[id:59143:g1,id:59144:g1,id:59145:g1,id:59146:g1]	BM25F[RB750GR3:g1,RB960PGS:g1,RB1100DX4:g1,RB750R2:g1]	EAR[TL-MR3020:g1,TL-MR100:g1,M7000:g1,4G-N16:g1]
+ROW	P055	expert-regression	микротик роутер	MECHANICAL	cat=network	kind=brand	exp=4	unresolved=0	nsic=0	EXACT[TL-MR3020:g1,ARCHER C50:g1,TL-WR841N:g1,TL-WR840N:g1]	BM25F[RB750GR3:g3,RB960PGS:g3,RB1100DX4:g1,RB750R2:g1]	EAR[RB750GR3:g3,RB960PGS:g3,RB1100DX4:g1,RB750R2:g1]
+ROW	P056	expert-regression	hjenth	MECHANICAL	cat=network	kind=layout	exp=3	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[RB750GR3:g3,RB960PGS:g0,RB1100DX4:g0,RB750R2:g0]
+ROW	P057	expert-regression	роутер до 2000	MECHANICAL	cat=network	kind=price	exp=4	unresolved=0	nsic=0	EXACT[TL-MR3020:g1,TL-WR841N:g3,TL-WR840N:g3]	BM25F[]	EAR[RT-N12E:g1,DH-AX15M:g1,TL-MR3020:g1,TL-WR841N:g3]
+ROW	P058	expert-regression	точка доступа tp-link	MECHANICAL	cat=network	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[CPE510:g3,CPE210:g3,CPE220:g2,TL-WA850RE:g3]	BM25F[CPE510:g3,CPE210:g3,CPE220:g2,EAP110:g3]	EAR[CPE510:g3,CPE210:g3,CPE220:g2,EAP110:g3]
+ROW	P059	expert-regression	коммутатор без d-link	MECHANICAL	cat=network	kind=negation	exp=3	unresolved=0	nsic=0	EXACT[TL-SF1005D:g3,TL-SF1008P:g1,TL-SF1016:g3,TL-SF1016D:g1]	BM25F[OC300:g1,LS1005G:g1,OC200:g1,LS105G:g1]	EAR[SNR-S5210G-24TX-POE:g1,SNR-S5310G-48TX:g1,SNR-S5210X-8F-UPS:g1,SNR-S5110G-24TX:g1]
+ROW	P060	expert-regression	сетевая карта 10g	MECHANICAL	cat=network	kind=characteristic	exp=3	unresolved=0	nsic=0	EXACT[PE10G:g2,USB-N10 NANO:g1,UE200:g1,TX401:g1]	BM25F[ON400S/A1A:g1,ON200/A1A:g1,ON420S/A1A:g1,ON420/A1A:g1]	EAR[LRES1046PF-2QSFP28:g1,LRES1016PF-SFP+:g1,LRES3029PF-OCP:g1,LREC9812BF-2SFP+:g1]
+ROW	P061	expert-regression	межсетевой экран	MECHANICAL	cat=network	kind=ordinary	exp=3	unresolved=0	nsic=0	EXACT[id:315873:g2,id:315874:g2,id:315875:g2,id:315876:g2]	BM25F[id:461988:g2,id:459314:g2,id:459331:g2,id:461908:g2]	EAR[217-B1Y-000005-22-RU1:g3,215-B1Y-000005-22-RU1:g0,201-R1Y-000030-26-RU1:g0,id:315873:g2]
+ROW	P062	expert-regression	точки доступа вайфай	MECHANICAL	cat=network	kind=slang	exp=4	unresolved=0	nsic=0	EXACT[CPE510:g3,CPE210:g1,CPE220:g1,TL-WA850RE:g3]	BM25F[id:114789:g0,RBMAP2ND:g1,RBSXTSQ2ND:g1,RBSXTSQ5ND:g1]	EAR[TL-MR3020:g0,id:85003:g0,ARCHER C50:g0,TL-WR841N:g0]
+ROW	P063	expert-regression	антивирус	MECHANICAL	cat=antivirus	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[id:2167:g1,id:2168:g1,id:2169:g1,id:2170:g1]	BM25F[LBP-AC-24M-5-A3:g2,LBP-AC-24M-6-A3:g2,LBP-AC-24M-7-A3:g2,LBP-AC-24M-8-A3:g2]	EAR[LBP-AC-24M-5-A3:g2,SLU-RM1-010-1M:g2,LBS-AC-12M-5-A3:g2,SNS-8.x-AVK-SB-SP3Y:g2]
+ROW	P064	expert-regression	антивирус касперского	MECHANICAL	cat=antivirus	kind=brand	exp=4	unresolved=0	nsic=0	EXACT[SNSL-8.x-AVK-SB-SP1Y:g2,SNSL-8.x-AVK-SB-SP1Y:g2,SNSL-8.x-AVK-SB-SP1Y:g2,SNSL-8.x-AVK-SB-SP1Y:g2]	BM25F[SNS-8.x-AVK-SB-SP3Y:g2,SNS-8.x-AVK-SB-SP3Y:g2,SNS-8.x-AVK-SB-SP3Y:g2,SNS-8.x-AVK-SB-SP3Y:g2]	EAR[SNS-8.x-AVK-SB-SP3Y:g2]
+ROW	P065	expert-regression	fynbdbhec	MECHANICAL	cat=antivirus	kind=layout	exp=3	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[LBP-AC-24M-5-A3:g0,SLU-RM1-010-1M:g0,LBS-AC-12M-5-A3:g0,SNS-8.x-AVK-SB-SP3Y:g0]
+ROW	P066	expert-regression	антивирус для дома	MECHANICAL	cat=antivirus	kind=ordinary	exp=3	unresolved=0	nsic=0	EXACT[KL1962RDAFS:g3,id:220409:g1,id:220410:g1,id:220411:g1]	BM25F[EP2-06797:g0,EP2-06605:g0,21637:g0,id:488440:g0]	EAR[KL1962RDAFS:g3,KL5111RQKDR:g1,id:3380:g1,KL5811RQKDR:g1]
+ROW	P067	expert-regression	dr.web katana	MECHANICAL	cat=antivirus	kind=brand	exp=3	unresolved=0	nsic=0	EXACT[LHW-KK-12M-1-A3:g3,LHW-KK-12M-2-A3:g3,LHW-KK-12M-3-A3:g2,LHW-KK-12M-4-A3:g2]	BM25F[LHW-KK-12M-1-A3:g3,LHW-KK-12M-2-A3:g3,LHW-KK-12M-3-A3:g2,LHW-KK-12M-4-A3:g2]	EAR[LHW-KK-12M-1-A3:g3]
+ROW	P068	expert-regression	Kaspersky Endpoint Security	MECHANICAL	cat=antivirus	kind=brand	exp=4	unresolved=0	nsic=0	EXACT[KL4867RAKDS:g3,KL4867RAMDS:g2,KL4867RANDS:g2,KL4867RAPDS:g2]	BM25F[KL4863RAKDR:g2,KL4863RAMDR:g2,KL4863RANDR:g2,KL4863RAPDR:g2]	EAR[KL4867RAKDS:g3,KL4863RAKDQ:g3,KL4742RAMFS:g2,KL4210RAKDS:g2]
+ROW	P069	expert-regression	антивирус до 2000	MECHANICAL	cat=antivirus	kind=price	exp=4	unresolved=0	nsic=0	EXACT[]	BM25F[LITRS_2000:g0]	EAR[SNS-8.x-AVK-SB-SP1Y:g1,id:482639:g1]
+ROW	P070	expert-regression	антивирус без dr.web	MECHANICAL	cat=antivirus	kind=negation	exp=3	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[LBP-AC-24M-5-A3:g1,SLU-RM1-010-1M:g1,LBS-AC-12M-5-A3:g1,SNS-8.x-AVK-SB-SP3Y:g1]
+ROW	P071	expert-regression	касперски ендпоинт	MECHANICAL	cat=antivirus	kind=typo	exp=2	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[id:3474:g0,KL5811RQKDR:g0,KL5111RQKDR:g0,KL4313RAKDE:g0]
+ROW	P072	expert-regression	KL4867RAKFS	MECHANICAL	cat=antivirus	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[KL4867RAKFS:g3]	BM25F[KL4867RAKFS:g3]	EAR[KL4867RAKFS:g3]
+ROW	P073	expert-regression	антивирус для малого бизнеса	MECHANICAL	cat=antivirus	kind=ordinary	exp=3	unresolved=0	nsic=0	EXACT[KL4867RAKDS:g1,KL4867RAMDS:g1,KL4867RANDS:g1,KL4867RAPDS:g1]	BM25F[id:43438:g0,id:8441:g0,id:348017:g0,id:348018:g0]	EAR[LBP-AC-24M-5-A3:g1,SLU-RM1-010-1M:g1,LBS-AC-12M-5-A3:g1,SNS-8.x-AVK-SB-SP3Y:g1]
+ROW	P074	expert-regression	касперски	MECHANICAL	cat=antivirus	kind=typo	exp=3	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[KL5811RQKDR:g0,KL5111RQKDR:g0,KL4313RAKDE:g0,KL4413RAKDE:g0]
+ROW	P075	expert-regression	антивирусная защита для сервера	MECHANICAL	cat=antivirus	kind=ordinary	exp=3	unresolved=0	nsic=0	EXACT[LBW-BK-12M-10-A3:g1,LBW-BK-12M-20-A3:g1,LBW-BK-12M-30-A3:g1,LBW-BK-12M-50-A3:g1]	BM25F[id:444276:g1,id:444277:g1,id:444278:g1,id:444279:g1]	EAR[KL5811RQKDR:g0,KL4050RATFS:g1,id:52554:g0,id:59108:g0]
+ROW	P076	expert-regression	1с	MECHANICAL	cat=1c	kind=ordinary	exp=4	unresolved=0	nsic=0	EXACT[id:19282:g0,id:52399:g0,id:52400:g0,id:61241:g0]	BM25F[id:383012:g0,id:383015:g0,id:383016:g0,id:383017:g0]	EAR[id:383012:g0,id:494606:g0,id:428799:g0,id:486740:g0]
+ROW	P077	expert-regression	1с управление автотранспортом	MECHANICAL	cat=1c	kind=ordinary	exp=4	unresolved=0	nsic=0	EXACT[4601546111456:g3,4601546111463:g3,4601546111470:g3,4601546111487:g3]	BM25F[4601546111456:g3,2900001932059:g2,4601546137968:g2,4601546129703:g2]	EAR[4601546111456:g3,4601546129703:g2]
+ROW	P078	expert-regression	1с usb лицензия	MECHANICAL	cat=1c	kind=characteristic	exp=3	unresolved=0	nsic=0	EXACT[4601546093639:g3,4601546093646:g3,4601546093653:g3,4601546093660:g2]	BM25F[2900001932059:g1,4601546093639:g3,4601546093646:g3,4601546093653:g3]	EAR[4601546093639:g3]
+ROW	P079	expert-regression	1с на 10 рабочих мест	MECHANICAL	cat=1c	kind=characteristic	exp=2	unresolved=0	nsic=0	EXACT[4601546111487:g3,4601546111517:g2,4601546093653:g3,4601546093684:g2]	BM25F[4601546111487:g3,4601546137999:g2,2900001932004:g2,2900001931939:g2]	EAR[4601546111487:g3]
+ROW	P080	expert-regression	1с битрикс	MECHANICAL	cat=1c	kind=brand	exp=2	unresolved=0	nsic=0	EXACT[id:383006:g1,id:383007:g3,id:383008:g1,id:383009:g3]	BM25F[id:383012:g1,id:383015:g1,id:383016:g1,id:383017:g1]	EAR[id:383012:g1,id:428799:g1,id:383046:g1,id:473482:g1]
+ROW	P081	expert-regression	1s управление автотранспортом	MECHANICAL	cat=1c	kind=typo	exp=2	unresolved=0	nsic=0	EXACT[4601546111456:g3,4601546111463:g3,4601546111470:g2,4601546111487:g2]	BM25F[4601546111456:g3,4601546137968:g2,4601546129703:g2,2900003654829:g2]	EAR[DBMS-LIC-ENT-COR-0126:g0,PPCS-86-LIC:g0,TLBD00Х8600DIGSPESR01-PO12:g0,id:444:g0]
+ROW	P082	expert-regression	1с транспорт	MECHANICAL	cat=1c	kind=prefix	exp=3	unresolved=0	nsic=0	EXACT[4601546111456:g3,4601546111463:g3,4601546111470:g1,4601546111487:g1]	BM25F[id:383012:g0,id:383015:g0,id:383016:g0,id:383017:g0]	EAR[4601546129703:g1,KL5811RQKDR:g0,KL5111RQKDR:g0,KL4313RAKDE:g0]
+ROW	P083	expert-regression	лицензия 1с на 1 рабочее место	MECHANICAL	cat=1c	kind=characteristic	exp=2	unresolved=0	nsic=0	EXACT[4601546111463:g3,4601546093639:g3,2900001931984:g2,4601546137975:g2]	BM25F[4601546111463:g3,4601546137975:g2,2900001931984:g2,2900001931915:g2]	EAR[4601546111463:g3]
+ROW	P084	expert-regression	windows 11 pro	MECHANICAL	cat=software	kind=ordinary	exp=1	unresolved=0	nsic=0	EXACT[FQC-10572:g3,id:45706:g2,id:45707:g2,id:45708:g2]	BM25F[FQC-10572:g3,id:289152:g1,id:307212:g1,id:111434:g1]	EAR[FQC-10572:g3,KW9-00664:g1,DC005:g1,id:391424:g1]
+ROW	P085	expert-regression	windows 11 home	MECHANICAL	cat=software	kind=ordinary	exp=1	unresolved=0	nsic=0	EXACT[KW9-00664:g3,FQC-10572:g1,id:8413:g2,id:15339:g1]	BM25F[KW9-00664:g3,ASCON_ОО-0072253:g1,id:8413:g2,id:107094:g2]	EAR[KW9-00664:g3,FQC-10572:g1,ASCON_ОО-0072253:g1,KL1962RDAFS:g0]
+ROW	P086	expert-regression	wins 11	MECHANICAL	cat=software	kind=typo	exp=2	unresolved=0	nsic=0	EXACT[id:479:g0,id:480:g0,id:481:g0,id:482:g0]	BM25F[СИПБ1,5КА.10-11:g0,СИПБ1.5БА.10-11:g0,БМСИПБ1.5-3КА.9-11/3Ю:g0,id:204797:g0]	EAR[]
+ROW	P087	expert-regression	office 2024	MECHANICAL	cat=software	kind=ordinary	exp=4	unresolved=0	nsic=0	EXACT[EP2-06797:g3,EP2-06605:g3,EP2-07001:g3,EP2-07057:g1]	BM25F[EP2-06797:g3,EP2-06605:g3,id:525182:g1,ELT24L-CU-ELTXXZ00:g1]	EAR[EP2-06797:g3,EP2-06605:g3,EP2-07001:g3,EP2-07057:g1]
+ROW	P088	expert-regression	microsoft 365 для бизнеса	MECHANICAL	cat=software	kind=brand	exp=21	unresolved=0	nsic=0	EXACT[id:63966:g2,id:63998:g2,id:64021:g2,AAA-10635:g3]	BM25F[id:63998:g2,id:234976:g2,id:236589:g2,id:63966:g2]	EAR[id:63955:g1,id:103886:g1,id:234976:g2,id:236001:g1]
+ROW	P089	expert-regression	office до 50000	MECHANICAL	cat=software	kind=price	exp=3	unresolved=0	nsic=0	EXACT[TDMOXS-CT-10000000:g1,TDMOXS-CT-20000000:g1,TDMOXS-CT-30000000:g1]	BM25F[id:64220:g1,OK0440S035:g0,OK0440S030:g0,20223:g0]	EAR[id:435615:g1,EP2-06797:g3,EP2-06605:g3,OPM30253D1:g0]
+ROW	P090	expert-regression	mc office 2024	MECHANICAL	cat=software	kind=typo	exp=2	unresolved=0	nsic=0	EXACT[EP2-06797:g3,EP2-06605:g3,EP2-07001:g1,EP2-07057:g1]	BM25F[MC-611N/B/418B:g0,MC-201/TW-11:g0,MC-209/B/TW-11:g0,MC-201-H/TW-11:g0]	EAR[id:435615:g1,id:1490:g1,id:1520:g1,id:1550:g1]
+ROW	P091	expert-regression	финридер	MECHANICAL	cat=software	kind=typo	exp=2	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[id:31345:g0]
+ROW	P092	expert-regression	finereader 15	MECHANICAL	cat=software	kind=ordinary	exp=3	unresolved=0	nsic=0	EXACT[CR15-1S1W01:g3,CR15-3S1W01:g3,CR15-3S1W01/AD:g2,CR15-3S3W01:g3]	BM25F[CR15-1S1W01:g3,CR15-3S1W01:g3,CR15-3S3W01:g3,CR15-3S1W01/AD:g2]	EAR[CR15-1S1W01:g3,CR15-3S1W01:g3]
+ROW	P093	expert-regression	по для резервного копирования	MECHANICAL	cat=software	kind=ordinary	exp=4	unresolved=0	nsic=0	EXACT[id:24562:g1,id:24563:g1,id:24564:g1,id:24565:g1]	BM25F[ManagedBackup-1srv-ent+:g1,ManagedBackup-1WS-ent+:g1,GRX-RE-EXT-ROSA-REG:g2,GRX-RE-EXT-ROSA-REG:g2]	EAR[HUB-30:g0,QXP-16G2FC:g0,VADCCNL-S:g1,VSCNL-S:g1]
+ROW	P094	expert-regression	кибер бекап	MECHANICAL	cat=software	kind=slang	exp=4	unresolved=0	nsic=0	EXACT[id:50665:g1,id:64638:g1,id:64639:g1,id:64640:g1]	BM25F[id:542146:g1,id:129434:g1,id:129435:g1,PCLACRN1:g1]	EAR[PSCNL:g3,PACNL:g3,SPEAM1:g1]
+ROW	P095	expert-regression	handy backup	MECHANICAL	cat=software	kind=brand	exp=3	unresolved=0	nsic=0	EXACT[HBO:g3,HBO2-9:g2,HBO10:g2,HBP:g3]	BM25F[HBSNL:g2,UPHBO8:g2,UPHBO8_2:g2,HBPPIMYSQL:g2]	EAR[id:247274:g1,HBO:g3,88005.0SABR1:g1,id:482848:g1]
+ROW	P096	expert-regression	резервная копия сервера	MECHANICAL	cat=software	kind=ordinary	exp=4	unresolved=0	nsic=0	EXACT[INT-VBS-PL:g1,id:8746:g1,id:8747:g1,id:8749:g1]	BM25F[INT-VBS-PL:g1,DBMS-PCK-CER-0126:g1,id:444276:g1,id:444277:g1]	EAR[3470S2A_1:g0,3470E2A_6:g0,3470Z1A_4:g0]
+ROW	P097	expert-regression	роса виртуализация	MECHANICAL	cat=software	kind=brand	exp=4	unresolved=0	nsic=0	EXACT[RT 00375-1S-25:g2,RT 00375-1S-50:g2,RT 00375-1S-100:g2,RT 00375-1E-25:g2]	BM25F[RT-M 00375-1S-25:g2,RT-M 00375-1S-50:g2,RT-M 00375-1S-100:g2,RT-M 00375-1E-25:g2]	EAR[]
+ROW	P098	expert-regression	аналог вмware	MECHANICAL	cat=software	kind=ordinary	exp=3	unresolved=0	nsic=0	EXACT[id:55769:g1,id:55770:g1,id:55771:g1,id:55772:g1]	BM25F[PC-211PRB:g0,RBM6:g0,DL-5120P:g0,PC-211P:g0]	EAR[id:15249:g0,id:15213:g0,id:194508:g0,id:157601:g0]
+ROW	P099	expert-regression	ред софт	MECHANICAL	cat=software	kind=brand	exp=3	unresolved=0	nsic=0	EXACT[DBMS-LIC-ENT-COR-0126:g2,REDVIRT-SUP-EXT-0126:g2,REDVIRT-PCK-STD-0126:g2,REDADM-CLI-SUP-STD-1YE-1126:g2]	BM25F[REDVIRT-PCK-CER-0126:g3,REDVIRT-PCK-STD-0126:g2,REDADM-CLI-SUP-STD-1YE-1126:g2,REDOS-DSP-CER-SCH-UP0-0826:g2]	EAR[REDVIRT-PCK-CER-0126:g3,REDADM-CLI-SUP-STD-1YE-1126:g2,REDOS-DSP-CER-SCH-UP0-0826:g2,REDVRM-NAM-STD-UP1-0326:g2]
+ROW	P100	expert-regression	по для sql server	MECHANICAL	cat=software	kind=ordinary	exp=2	unresolved=0	nsic=0	EXACT[id:2007:g2,id:2008:g2,id:2011:g2,id:2012:g2]	BM25F[id:103481:g1,300576142:g1,300576143:g1,300576144:g1]	EAR[]
+ROW	P101	expert-regression	ssd 1tb	MECHANICAL	cat=storage	kind=characteristic	exp=4	unresolved=0	nsic=0	EXACT[MZ-77E1T0BW:g3,WDS100T3B0A:g3,NT01N5M-001T-M3X:g1,NT01N535N-001T-N8X:g1]	BM25F[P220S1TB25:g1,P320P1TBM28:g1,P300P1TBM28:g1,MZ-77E1T0BW:g3]	EAR[P3-1TB:g1,P220S1TB25:g1,P320P1TBM28:g1,P300P1TBM28:g1]
+ROW	P102	expert-regression	кингстон a400	MECHANICAL	cat=storage	kind=brand	exp=3	unresolved=0	nsic=0	EXACT[SA400S37/240G:g3,SA400S37/480G:g3,TA400:g0,FROZN A400 BLACK:g0]	BM25F[FROZN A400 BLACK:g0,SA400S37/240G:g3,SA400S37/480G:g3,SA400S37/480G:g3]	EAR[SA400S37/240G:g3,SA400S37/480G:g3,SA400S37/960G:g1]
+ROW	P103	expert-regression	nvme m.2	MECHANICAL	cat=storage	kind=characteristic	exp=4	unresolved=0	nsic=0	EXACT[SNV3S/500G:g2,SNV3S/2000G:g2,SNV3S/1000G:g2,SNV3SM3/1T0:g2]	BM25F[WDS400T4B0E:g1,403-BCRZ:g0,SNV3S/500G:g2,SLEG-900-1TCS:g1]	EAR[ALEG-960-2TCS:g3,ALEG-710-512GCS:g3,ALEG-710-1TCS:g1,PRO B760M-P:g0]
+ROW	P104	expert-regression	ssd до 5000	MECHANICAL	cat=storage	kind=price	exp=7	unresolved=0	nsic=0	EXACT[SNA-BR2/35:g1]	BM25F[SLCS-vCloud-SSD-1m:g1]	EAR[SNA-BR2/35:g1,SLCS-vCloud-SSD-1m:g1,P210S128G25:g1,ASU650SS-240GT-R:g3]
+ROW	P105	expert-regression	процессор xeon gold	MECHANICAL	cat=cpu	kind=characteristic	exp=4	unresolved=0	nsic=0	EXACT[SRGZ9:g3,SRGZA:g3,SRKXQ:g3,SRMGM:g3]	BM25F[SRGZ9:g3,SRGZA:g3,SRKXQ:g3,SRMGM:g3]	EAR[SRGZ9:g3,SRGZA:g3,SRKXQ:g3,SRMGM:g3]
+ROW	P106	expert-regression	epyc 9654	MECHANICAL	cat=cpu	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[100-000000789:g3,1196549:g0,100-000000800:g1,100-000000796:g1]	BM25F[100-000000789:g3,100-000000800:g1,100-000000796:g1,100-000000802:g1]	EAR[100-000000789:g3]
+ROW	P107	expert-regression	core i5 13400	MECHANICAL	cat=cpu	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[CM8071505093004:g3,SRMBG:g2,CM8071504650609:g1,id:432851:g0]	BM25F[CM8071505093004:g3,13400:g0,CM8071504650609:g1,CM8071504821014:g1]	EAR[CM8071505093004:g3]
+ROW	P108	expert-regression	cpu amd ryzen 5	MECHANICAL	cat=cpu	kind=characteristic	exp=3	unresolved=0	nsic=0	EXACT[100-000001405:g2,100-000001084:g2,YD3200C5M4MFH:g1,id:254677:g0]	BM25F[21M5S09E00:g0,100-000000263:g1,100-000001489:g3,100-000001015:g1]	EAR[100-000001405:g2]
+ROW	P109	expert-regression	intel xeon	MECHANICAL	cat=cpu	kind=brand	exp=4	unresolved=0	nsic=0	EXACT[SRFBA:g3,SRGZ9:g3,SRGZA:g2,SRKXQ:g3]	BM25F[SRFBA:g3,SRGZ9:g3,SRGZA:g2,SRKXQ:g3]	EAR[SRFBA:g3,SRGZ9:g3,id:432851:g0,SRGZA:g2]
+ROW	P110	expert-regression	amd ryzen	MECHANICAL	cat=cpu	kind=brand	exp=4	unresolved=0	nsic=0	EXACT[YD3200C5M4MFH:g2,id:254677:g2,100-000000263:g3,100-000000457:g3]	BM25F[21M5S09E00:g2,100-000000263:g3,100-000001489:g2,100-000001015:g3]	EAR[YD3200C5M4MFH:g2,id:254677:g2,100-000000263:g3,100-000000457:g3]
+ROW	P111	expert-regression	ибп apc 2200	MECHANICAL	cat=ups	kind=brand	exp=4	unresolved=0	nsic=0	EXACT[SRT2200RMXLI-NC:g3,SMX2200RMHV2U:g3,SRT2200RMXLI:g3,BX2200MI:g2]	BM25F[BX2200MI-GR:g2,SMX2200RMHV2U:g3,SMT2200RMI2UC:g2,SRT2200RMXLI-NC:g3]	EAR[SRT2200RMXLI-NC:g3,SMX2200RMHV2U:g3,SRT2200RMXLI:g3,SRT1000RMXLI-NC:g1]
+ROW	P112	expert-regression	ups 1500va	MECHANICAL	cat=ups	kind=characteristic	exp=1	unresolved=0	nsic=0	EXACT[SMX1500RMI2U:g3,FB8PSUPSSA:g0,id:62823:g1,id:62824:g1]	BM25F[SMX1500RMI2U:g3,738:g1,UPS UNI 450:g1,1108030:g1]	EAR[SMX1500RMI2U:g3]
+ROW	P113	expert-regression	ippon ибп	MECHANICAL	cat=ups	kind=brand	exp=2	unresolved=0	nsic=0	EXACT[403409:g3,383323:g3,403406:g2,403408:g2]	BM25F[1080984:g2,650014:g2,1986301:g2,1180661:g2]	EAR[403409:g3,383323:g3,403406:g2,403408:g2]
+ROW	P114	expert-regression	монитор aoc 27	MECHANICAL	cat=monitor	kind=brand	exp=2	unresolved=0	nsic=0	EXACT[27B3HA2:g2,27B30H3:g2,27G42E:g2,27B36X:g2]	BM25F[Q27P3CV:g3,Q27G4ZD:g2,Q27P3QW:g3,27B3HA2:g2]	EAR[Q27P3QW:g3,Q27P3CV:g3,27B3HA2:g2,27B30H3:g2]
+ROW	P115	expert-regression	монитор до 15000	MECHANICAL	cat=monitor	kind=price	exp=2	unresolved=0	nsic=0	EXACT[]	BM25F[24G42E:g1,id:503754:g0,Q24V4EA:g3,DM24VB02:g1]	EAR[id:48998:g0,id:49000:g0,ASPM:g0,USBM2:g0]
+ROW	P116	blind	принтер hp	MECHANICAL	cat=printer	kind=ordinary	exp=1	unresolved=0	nsic=0	EXACT[N4K99C:g1,CE712A:g1,CE711A:g1,CF236A#B19:g1]	BM25F[2Z609A:g3,CE711A:g1,CZ993A:g1,N4K99C:g1]	EAR[N4K99C:g1,CE712A:g1,CE711A:g1,CF236A#B19:g1]
+ROW	P117	blind	печатка canon	MECHANICAL	cat=printer	kind=slang	exp=7	unresolved=0	nsic=0	EXACT[5252B004:g3,8468B006:g3,9452B001:g0,9453B001:g0]	BM25F[5646C002:g0,8568B001:g0,5701C001:g0,5700C001:g0]	EAR[2251B001:g1]
+ROW	P118	blind	ghbynth	MECHANICAL	cat=printer	kind=layout	exp=8	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[id:29126:g0,id:53360:g0,SPL1:g0,id:64059:g0]
+ROW	P119	blind	принтер кенон	MECHANICAL	cat=printer	kind=typo	exp=5	unresolved=0	nsic=0	EXACT[id:16020:g1,id:16021:g1,id:16022:g1,id:16023:g1]	BM25F[MH341T-A001-0302:g1,T1023NW:g1,99-065A101-00LF00:g1,99-065A101-00LF00:g1]	EAR[id:15880:g0,id:16020:g1,id:23982:g1,id:29126:g0]
+ROW	P120	blind	canon i sensys	MECHANICAL	cat=printer	kind=prefix	exp=5	unresolved=0	nsic=0	EXACT[5252B004:g2,8468B006:g3,1514394:g2,5252B004+3484B002:g2]	BM25F[5252B004:g2,8468B006:g3,1514394:g2,5252B004+3484B002:g2]	EAR[]
+ROW	P121	blind	5252B004	MECHANICAL	cat=printer	kind=sku	exp=6	unresolved=0	nsic=0	EXACT[5252B004:g3,5252B004+3484B002:g3,5252B004:g3]	BM25F[5252B004:g3,5252B004:g3,5252B004+3484B002:g3]	EAR[5252B004:g3]
+ROW	P122	blind	мфу canon	MECHANICAL	cat=printer	kind=characteristic	exp=5	unresolved=0	nsic=0	EXACT[5252B004:g1,8468B006:g1,2313C009:g1,2315C009:g1]	BM25F[2315C052:g2,0727C071/0727C067:g2,5962C005:g1,2313C009:g1]	EAR[5252B004:g1,8468B006:g1,2313C009:g1,2315C009:g1]
+ROW	P123	blind	принтер до 25000	MECHANICAL	cat=printer	kind=price	exp=8	unresolved=0	nsic=0	EXACT[CS-3D-ABS-750-ORANGE:g1]	BM25F[T1023NW:g3,99-065A101-00LF00:g1,99-065A101-00LF00:g1,1007:g1]	EAR[SPL1:g0,5252B004:g1,8468B006:g1,CS-THP4-1000:g0]
+ROW	P124	blind	принтер без hp	MECHANICAL	cat=printer	kind=negation	exp=8	unresolved=0	nsic=0	EXACT[id:16020:g1,id:16021:g1,id:16022:g1,id:16023:g1]	BM25F[MH341T-A001-0302:g1,T1023NW:g3,99-065A101-00LF00:g1,99-065A101-00LF00:g1]	EAR[id:29126:g0,id:53360:g0,SPL1:g0,id:64059:g1]
+ROW	P125	blind	тонер hp	MECHANICAL	cat=cartridge	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[CF232A:g1,CF210A:g1,CF230A:g1,CC364A:g1]	BM25F[W1350X:g1,W2223A:g1,W2221A:g1,CF232A:g1]	EAR[CF232A:g1,CF210A:g1,CF230A:g1,CC364A:g1]
+ROW	P126	blind	картридж canon	MECHANICAL	cat=cartridge	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[0263B002:g2,1509B001:g2,8285B001:g2,6386B001:g2]	BM25F[5646C002:g2,5701C001:g2,5700C001:g2,5699C001:g2]	EAR[0263B002:g2,1509B001:g2,8285B001:g2,6386B001:g2]
+ROW	P127	blind	CF232A	MECHANICAL	cat=cartridge	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[CF232A:g3]	BM25F[CF232A:g3]	EAR[CF232A:g3]
+ROW	P128	blind	фотобарабан до 15000	MECHANICAL	cat=cartridge	kind=price	exp=5	unresolved=0	nsic=0	EXACT[KL1962RDAFS:g0,BBZ-*C-12M-5-A3:g0]	BM25F[CE314A:g0,CS-CF219A:g3,CS-CB384AR:g3,CS-DR3260:g3]	EAR[CE314A:g0,408059:g0,DL-5120P:g0,DL-5126:g0]
+ROW	P129	blind	лазерный принтер	MECHANICAL	cat=printer	kind=characteristic	exp=6	unresolved=0	nsic=0	EXACT[C415V_DN:g1,5620C001AA:g2,2Z609A:g2,499M7A:g1]	BM25F[id:514957:g2,T1023NW:g1,5620C001AA:g2,2Z609A:g2]	EAR[CE712A:g1,CE711A:g1,CF236A#B19:g1,5252B004:g1]
+ROW	P130	blind	батарея для ибп apc	MECHANICAL	cat=ups_battery	kind=ordinary	exp=6	unresolved=0	nsic=0	EXACT[RBC23:g2,RBC27:g2,RBC48:g2,SMX48RMBP2U:g2]	BM25F[RBC23:g2,RBC27:g2,RBC48:g2,SMX48RMBP2U:g2]	EAR[RBC23:g2,RBC27:g2,RBC48:g2,SMX48RMBP2U:g2]
+ROW	P131	blind	rbc23	MECHANICAL	cat=ups_battery	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[RBC23:g3]	BM25F[RBC23:g3]	EAR[RBC23:g3]
+ROW	P132	blind	аккумулятор для ups	MECHANICAL	cat=ups_battery	kind=slang	exp=6	unresolved=0	nsic=0	EXACT[FB8PSUPSSA:g0,id:112688:g1,id:112689:g1,id:112690:g1]	BM25F[00-00016676:g1,00-00016680:g1,00-00015323:g1,00-00015316:g1]	EAR[SMC3000I:g1]
+ROW	P133	blind	батарея apc до 20000	MECHANICAL	cat=ups_battery	kind=price	exp=6	unresolved=0	nsic=0	EXACT[TDAUXS-CT-20000000:g0,TDMVXS-CT-20000000:g0,TDMOXS-CT-20000000:g0,TDNCXS-CT-20000000:g0]	BM25F[RBC48:g1,RBC2:g1,BX950MI:g1,MFP7E10-N010:g0]	EAR[RBC48:g1,BX950MI:g1,RBC2:g1,RBM6:g1]
+ROW	P134	blind	сменная батарея без apc	MECHANICAL	cat=ups_battery	kind=negation	exp=6	unresolved=0	nsic=0	EXACT[id:224215:g0,BAT SRT-72V:g1,669060:g1,669056:g1]	BM25F[RBP0163:g1,GEL 12-20:g1,DTM 12100 L:g1,DTM 1265 L:g1]	EAR[BAT SRT-72V:g1,669060:g1,669056:g1,787083:g1]
+ROW	P135	blind	ip камера	MECHANICAL	cat=camera	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[id:300826:g1,Tapo C210:g3,Tapo C100:g3,Tapo C320WS:g3]	BM25F[CH-H03:g1,CH-C01:g3,Tapo C210:g3,Tapo C100:g3]	EAR[DVG-5008SG/A1A:g0,id:300826:g1,Tapo C210:g3,Tapo C100:g3]
+ROW	P136	blind	камера tapo	MECHANICAL	cat=camera	kind=brand	exp=3	unresolved=0	nsic=0	EXACT[Tapo C210:g3,Tapo C100:g3,Tapo C320WS:g3,id:60149:g0]	BM25F[Tapo C210:g3,Tapo C100:g3,Tapo C320WS:g3,DC810:g1]	EAR[Tapo C210:g3,Tapo C100:g3,Tapo C320WS:g3]
+ROW	P137	blind	видеодомофон hikvision	MECHANICAL	cat=intercom	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[DS-KH8350-WTE1:g2,LAS30-57CN-RJ45:g0,LAS60-57CN-RJ45:g0,DS-1275ZJ-SUS:g0]	BM25F[DS-KH8350-WTE1:g2,DS-KH6320-TE1:g1,DS-1275ZJ-SUS:g0,DS-1475ZJ-SUS:g0]	EAR[DS-KH8350-WTE1:g2,DS-KH6320-TE1:g1]
+ROW	P138	blind	камера до 4000	MECHANICAL	cat=camera	kind=price	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[Tapo C210:g1,Tapo C100:g1]	EAR[id:46484:g0,id:46512:g0,id:46532:g0,KX-TS2382RUB:g0]
+ROW	P139	blind	камера без hikvision	MECHANICAL	cat=camera	kind=negation	exp=5	unresolved=0	nsic=0	EXACT[id:300826:g1,Tapo C210:g1,Tapo C100:g1,Tapo C320WS:g1]	BM25F[DC810:g1,DC850:g1,CH-H03:g1,CH-C01:g1]	EAR[id:300826:g1,DC810:g1,SWM5520:g0,DC850:g1]
+ROW	P140	blind	Tapo C210	MECHANICAL	cat=camera	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[Tapo C210:g3,MC210CS:g0,HC210GY:g0]	BM25F[Tapo C210:g3]	EAR[Tapo C210:g3]
+ROW	P141	blind	rfvthf	MECHANICAL	cat=camera	kind=layout	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[id:300826:g0,DC810:g0,SWM5520:g0,DC850:g0]
+ROW	P142	blind	камерка	MECHANICAL	cat=camera	kind=slang	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[id:118639:g0,id:300826:g0,Виртуоз:g0,DC810:g0]
+ROW	P143	blind	domofon	MECHANICAL	cat=intercom	kind=typo	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[DS-KH8350-WTE1:g0,DS-D100P:g3,DS-KH6320-TE1:g3,DH-VTH5421EW-H:g0]
+ROW	P144	blind	ip video camera	MECHANICAL	cat=camera	kind=prefix	exp=5	unresolved=0	nsic=0	EXACT[id:50506:g2,id:176956:g1,id:176957:g1,id:184139:g1]	BM25F[id:199578:g2,id:199583:g2,MB-Camera-12X:g1,id:50506:g2]	EAR[id:37090:g0,id:37380:g0,id:38640:g1,id:38822:g0]
+ROW	P145	blind	сетевое хранилище	MECHANICAL	cat=nas	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[id:126049:g2,id:126066:g2,TS-1232PXU-RP-4G:g2,AS7110T:g2]	BM25F[id:126049:g2,id:126066:g2,AS7110T:g2,AS6706T:g2]	EAR[id:126049:g2,id:126066:g2,WOW-1000U:g0,WOW-850U:g0]
+ROW	P146	blind	nas synology	MECHANICAL	cat=nas	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[RS1221+:g1,RS1221RP+:g1,RS2423+:g1,DS124:g3]	BM25F[RS1221+:g1,RS1221RP+:g1,RS2423+:g1,DS124:g3]	EAR[RS1221+:g1,RS1221RP+:g1,RS2423+:g1,DS124:g3]
+ROW	P147	blind	qnap ts 464	MECHANICAL	cat=nas	kind=prefix	exp=1	unresolved=0	nsic=0	EXACT[TS-464-8G:g3,TS-1232PXU-RP-4G:g1,TS-873A-8G:g1,TS-264-8G:g1]	BM25F[TS-464-8G:g3,TS-133:g1,TS-233:g1,TS-873A-8G:g1]	EAR[TS-464-8G:g3]
+ROW	P148	blind	RS1221+	MECHANICAL	cat=nas	kind=sku	exp=2	unresolved=0	nsic=0	EXACT[RS1221+:g3]	BM25F[RS1221+:g3]	EAR[RS1221+:g3]
+ROW	P149	blind	хранилище до 200000	MECHANICAL	cat=nas	kind=price	exp=5	unresolved=0	nsic=0	EXACT[RID36L-CT-200000FR:g0,RID36A-CT-200000FR:g0,RID36N-CT-200000FR:g0,TDMPXS-CT-20000000:g0]	BM25F[F8 SSD:g1,DS223j:g3,DS124:g3,DS225+:g1]	EAR[FS-56207:g0,FS-56276:g0,FS-56209:g0,FS-56277:g0]
+ROW	P150	blind	nas без synology	MECHANICAL	cat=nas	kind=negation	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[id:62975:g1,id:112705:g1,id:126049:g1,id:126066:g1]
+ROW	P151	blind	сетевой диск	MECHANICAL	cat=nas	kind=slang	exp=5	unresolved=0	nsic=0	EXACT[HBSNP:g0,HBSNPC:g0,HBSNPC2-9:g0,HBSNPC10-49:g0]	BM25F[ST4000DM004:g0,Pilot Single:g0,id:20345:g0,id:20346:g0]	EAR[]
+ROW	P152	blind	asustor nas	MECHANICAL	cat=nas	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[AS7110T:g3,AS6706T:g3,AS6806T:g3,AS6804T:g3]	BM25F[AS7110T:g3,AS6706T:g3,AS6806T:g3,AS6804T:g3]	EAR[AS7110T:g3,AS6706T:g3,AS6806T:g3,AS6804T:g3]
+ROW	P153	blind	наушники sennheiser	MECHANICAL	cat=gadgets	kind=brand	exp=4	unresolved=0	nsic=0	EXACT[506845:g3,507182:g3,1000432:g3,1000432:g3]	BM25F[506845:g3,507182:g3,1000432:g3,1000432:g3]	EAR[506845:g3,507182:g3,1000432:g3,1000432:g3]
+ROW	P154	blind	гарнитура logitech	MECHANICAL	cat=gadgets	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[981-000519:g2,981-000480:g3,981-000818:g2,981-000875:g2]	BM25F[981-000519:g2,981-000480:g3,981-000100:g3,981-000593:g3]	EAR[981-000519:g2,981-000480:g3,981-000818:g2,981-000875:g2]
+ROW	P155	blind	вебкамера logitech	MECHANICAL	cat=gadgets	kind=characteristic	exp=5	unresolved=0	nsic=0	EXACT[960-000972:g2,960-001459:g2,960-001428:g2,960-001577:g2]	BM25F[960-000972:g2,960-001428:g2,960-001510:g2,960-001585:g2]	EAR[960-000972:g2,960-001459:g2,960-001428:g2,960-001577:g2]
+ROW	P156	blind	микрофон logitech	MECHANICAL	cat=gadgets	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[989-000171:g2,981-000519:g1,981-000480:g1,981-000818:g1]	BM25F[989-000171:g2,989-000405:g0,DH-HAP100:g3,DH-HAP120-V:g0]	EAR[989-000171:g2,981-000519:g1,981-000480:g1,989-000405:g0]
+ROW	P157	blind	геймпад defender	MECHANICAL	cat=gadgets	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[id:67230:g0,id:67231:g0,id:67232:g0,id:67233:g0]	BM25F[64247:g1,64117:g3,63104:g3,63750:g1]	EAR[64247:g1]
+ROW	P158	blind	гарнитура до 8000	MECHANICAL	cat=gadgets	kind=price	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[63750:g3,981-000519:g1,981-000480:g1,YHS34 Dual:g1]	EAR[A4TECH G500:g1,HS-50:g1,HS-60:g1,981-000519:g1]
+ROW	P159	blind	наушники без logitech	MECHANICAL	cat=gadgets	kind=negation	exp=5	unresolved=0	nsic=0	EXACT[id:2167:g0,id:2168:g0,id:2169:g0,id:2170:g0]	BM25F[id:445549:g1,JBLT520BTPUR:g1,JBLT520BTBLU:g1,JBLT520BTWHT:g1]	EAR[A4TECH G500:g1,HS-50:g1,HS-60:g1,id:89013:g1]
+ROW	P160	blind	A4TECH G500	MECHANICAL	cat=gadgets	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[A4TECH G500:g3]	BM25F[A4TECH G500:g3]	EAR[A4TECH G500:g3]
+ROW	P161	blind	web camera	MECHANICAL	cat=gadgets	kind=typo	exp=5	unresolved=0	nsic=0	EXACT[BBZ-*C-12M-5-A3:g0,2501:g0,id:8985:g0,id:8986:g0]	BM25F[MB-Camera-12X:g0,id:199600:g0,id:199603:g0,id:199604:g0]	EAR[]
+ROW	P162	blind	внешний диск adata	MECHANICAL	cat=portable_storage	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[AHD710P-1TU31-CYL:g1,AHD650-2TU31-CBL:g1,AHD650-4TU31-CBK:g1,AHD710P-1TU31-CBL:g1]	BM25F[AHD710P-1TU31-CYL:g1,AHD650-2TU31-CBL:g1,AHD650-4TU31-CBK:g1,AHD710P-1TU31-CBL:g1]	EAR[AD4U320016G22-SGN:g0,AD5U56008G-S:g0,AD5U560032G-S:g0,AD4U32008G22-SGN:g0]
+ROW	P163	blind	бокс для диска	MECHANICAL	cat=portable_storage	kind=slang	exp=5	unresolved=0	nsic=0	EXACT[PCJ-41715-BSE:g0,PCJ-411091-BSU:g0,id:8147:g0,id:8148:g0]	BM25F[SNS-8.x-DCR-NS-SP1Y:g0,SNS-8.x-DCR-NS-SP1Y:g0,SNS-8.x-DCR-NS-SP1Y:g0,SNS-8.x-DCR-NS-SP1Y:g0]	EAR[MFW68640:g0,ST2000NM0055:g0,ST2000VM003:g0,SNA-BR2/35:g1]
+ROW	P164	blind	AHD650-2TU31-CBL	MECHANICAL	cat=portable_storage	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[AHD650-2TU31-CBL:g3]	BM25F[AHD650-2TU31-CBL:g3]	EAR[AHD650-2TU31-CBL:g3]
+ROW	P165	blind	 док станция hdd	MECHANICAL	cat=portable_storage	kind=prefix	exp=3	unresolved=0	nsic=0	EXACT[3UBT2:g3,3UBT8:g3,3CBT2:g3,5TW10AA#ABB:g0]	BM25F[3UBT2:g3,3CBT2:g3,3UBT8:g3,CUE67:g0]	EAR[3UBT2:g3,3CBT2:g3,3UBT8:g3]
+ROW	P166	blind	внешний диск до 12000	MECHANICAL	cat=portable_storage	kind=price	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[HDTB510EK3AA:g0,AHD710P-1TU31-CYL:g1,AHD710P-1TU31-CBL:g1,NT01Z9-128G-32BK:g3]	EAR[HDTB510EK3AA:g0]
+ROW	P167	blind	камера без tp-link	MECHANICAL	cat=camera	kind=negation	exp=5	unresolved=0	nsic=0	EXACT[DH-IPC-HFW2249TP-AS-IL-0360B:g1,DH-IPC-HDW3841TP-ZS-S2:g1,DH-IPC-HFW1230TP-ZS-S5:g1,DH-IPC-HDW2849TP-S-IL-0360B:g1]	BM25F[]	EAR[id:300826:g1,DC810:g1,SWM5520:g0,DC850:g1]
+ROW	P168	blind	дрель makita	MECHANICAL	cat=tools	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[6413:g2,DP2010:g2,HP1630:g2,HP1631:g2]	BM25F[6413:g2,DP2010:g2,HP1630:g2,HP1631:g2]	EAR[B-68432:g3]
+ROW	P169	blind	шуруповерт makita	MECHANICAL	cat=tools	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[DDF453SYE:g2,DF333DWAE:g2,TD0101:g2,TD0101F:g2]	BM25F[TD0101:g2,TD0101F:g2,TD0100:g2,DTD153Z:g2]	EAR[DDF453SYE:g2,DF333DWAE:g2,TD0101:g2,TD0101F:g2]
+ROW	P170	blind	перфоратор ресанта	MECHANICAL	cat=tools	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[75/3/3:g2,75/3/4:g2,75/12/3:g3,75/14/5:g1]	BM25F[75/3/3:g2,75/3/4:g2,HR2810:g1,DHR202RF:g1]	EAR[75/3/3:g2,75/3/4:g2]
+ROW	P171	blind	болгарка makita	MECHANICAL	cat=tools	kind=slang	exp=5	unresolved=0	nsic=0	EXACT[HS7600:g1,DDF453SYE:g1,DF333DWAE:g1,TD0101:g1]	BM25F[4327:g1,4329X1:g1,4329:g1,4326:g3]	EAR[LBW-BK-12M-10-A3:g0,id:15365:g0,id:15501:g0,id:17710:g0]
+ROW	P172	blind	HS7600	MECHANICAL	cat=tools	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[HS7600:g3]	BM25F[HS7600:g3]	EAR[HS7600:g3]
+ROW	P173	blind	дрель до 15000	MECHANICAL	cat=tools	kind=price	exp=5	unresolved=0	nsic=0	EXACT[KL1962RDAFS:g0,BBZ-*C-12M-5-A3:g0]	BM25F[6413:g1,DP2010:g1,HP1630:g1,HP1631:g1]	EAR[B-68432:g0,АПСМ.304137.002:g0,АПСМ.304137.001:g0,АПСМ.304137.002:g0]
+ROW	P174	blind	дрель без makita	MECHANICAL	cat=tools	kind=negation	exp=5	unresolved=0	nsic=0	EXACT[75/14/5:g1,75/14/2:g3,75/16/1:g3,180201481:g1]	BM25F[ID2145P:g3,CD3618:g1,CD3620:g1,75/8/4:g3]	EAR[]
+ROW	P175	blind	drel makita	MECHANICAL	cat=tools	kind=typo	exp=5	unresolved=0	nsic=0	EXACT[HS7600:g1,DDF453SYE:g1,DF333DWAE:g1,TD0101:g1]	BM25F[4327:g1,4329X1:g1,4329:g1,4326:g1]	EAR[NTBSD3N16SP-04:g0,DGMAS31600004S:g0,DGMAS31600008D:g0,DUAL-RTX3050-O8G-V2:g0]
+ROW	P176	blind	кресло офисное	MECHANICAL	cat=furniture	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[64317:g2,64328:g2,64345:g2,id:31381:g0]	BM25F[64328:g2,64317:g2,64345:g2,CH-695NLT/R/TW-11:g1]	EAR[CH-300/BLACK:g1,T-995/BLACK:g1,T-9908AXSN-AB:g1,KB-8/DG/TW-12:g1]
+ROW	P177	blind	кресло бюрократ	MECHANICAL	cat=furniture	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[CH-299NX/15-21:g2,CH-300/BLACK:g2,CH-993-LOW-V/GREY:g2,CH-1201NX/BLACK:g3]	BM25F[CH-W545/GRAFIT:g2,CH-300/BLACK:g2,CH-695NLT/R/TW-11:g2,CH-695NLT/OR/TW-11:g2]	EAR[_DAO/BROWN:g2,CH-299NX/15-21:g2,CH-300/BLACK:g2,CH-808AXSN/TW-12:g2]
+ROW	P178	blind	кресло руководителя	MECHANICAL	cat=furniture	kind=characteristic	exp=5	unresolved=0	nsic=0	EXACT[_DAO/BROWN:g2,CH-808AXSN/TW-12:g2,KB-10/BLACK:g2,CH-993-LOW/GREY:g2]	BM25F[_JONS/BLACK:g2,_JONS/BEIGE:g2,_JONS/CASHGREY:g2,_DUKE/BLACK:g2]	EAR[_DAO/BROWN:g2,CH-808AXSN/TW-12:g2,KB-10/BLACK:g2,CH-993-LOW/GREY:g2]
+ROW	P179	blind	CH-300/BLACK	MECHANICAL	cat=furniture	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[CH-300/BLACK:g3]	BM25F[CH-300/BLACK:g3]	EAR[CH-300/BLACK:g3]
+ROW	P180	blind	кресло до 10000	MECHANICAL	cat=furniture	kind=price	exp=5	unresolved=0	nsic=0	EXACT[TDAUXS-CT-10000000:g0,TDMVXS-CT-10000000:g0,TDMOXS-CT-10000000:g0,TDNCXS-CT-10000000:g0]	BM25F[CH-300/BLACK:g1,CH-296NX/15-21:g1,BUROKIDS 1 W-MONSTER:g1,BUROKIDS 1 W-UNICORN:g1]	EAR[CH-299NX/15-21:g1,CH-300/BLACK:g1,CH-808AXSN/TW-12:g1,KB-8/DG/TW-12:g1]
+ROW	P181	blind	кресло без подголовника	MECHANICAL	cat=furniture	kind=negation	exp=5	unresolved=0	nsic=0	EXACT[id:2167:g0,id:2168:g0,id:2169:g0,id:2170:g0]	BM25F[CH-W545/GRAFIT:g1,CH-300/BLACK:g1,CH-296NX/15-21:g1,ZOMBIE 10 BLACK:g1]	EAR[_DAO/BROWN:g1,CH-299NX/15-21:g1,CH-300/BLACK:g1,CH-808AXSN/TW-12:g1]
+ROW	P182	blind	kr eslo	MECHANICAL	cat=furniture	kind=typo	exp=5	unresolved=0	nsic=0	EXACT[id:449:g0,id:453:g0,id:9981:g0,id:9982:g0]	BM25F[KR-83 BLACK:g0,KR-750 BLACK:g0,KR-85:g0,KR-3:g0]	EAR[id:457:g0,id:489:g0,id:532:g0,id:2804:g0]
+ROW	P183	blind	гис конструктор	MECHANICAL	cat=cad	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[1721:g2,1722:g2,1723:g2,1724:g2]	BM25F[2148:g2,1114:g2,id:19509:g1,id:19510:g1]	EAR[1721:g2,id:19504:g1,id:448600:g1,id:532960:g1]
+ROW	P184	blind	панорама gis toolkit	MECHANICAL	cat=cad	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[1103:g2,1110:g2,1101:g2,1102:g2]	BM25F[2149:g2,2150:g2,1110:g2,1101:g2]	EAR[1103:g2]
+ROW	P185	blind	1103	MECHANICAL	cat=cad	kind=sku	exp=5	unresolved=0	nsic=0	EXACT[1103:g3,SV-0110315BK:g2,1103302:g2,UB1103:g2]	BM25F[1103:g3]	EAR[1103:g3]
+ROW	P186	blind	панорама	MECHANICAL	cat=cad	kind=prefix	exp=10	unresolved=0	nsic=0	EXACT[1103:g2,1110:g2,1101:g2,1102:g2]	BM25F[1510:g2,1510:g2,2551:g2,1001:g2]	EAR[]
+ROW	P187	blind	карты gis	MECHANICAL	cat=cad	kind=slang	exp=5	unresolved=0	nsic=0	EXACT[1103:g0,1110:g0,1101:g0,1102:g0]	BM25F[2149:g0,2150:g0,1201:g0,1110:g0]	EAR[id:426:g0,id:427:g0,id:444:g0,id:457:g0]
+ROW	P188	blind	инструментарий разработчика	MECHANICAL	cat=cad	kind=characteristic	exp=5	unresolved=0	nsic=0	EXACT[1110:g2,1101:g3,1102:g3,2538:g3]	BM25F[1110:g2,1101:g3,1102:g3,2538:g3]	EAR[1103:g0]
+ROW	P189	blind	diffdog	MECHANICAL	cat=devtools	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[DE+M1-C001:g2,DE+M1-I001:g3,DE+M1-N001:g2,DE+M2-C001:g2]	BM25F[D26P-D26E-C001-0P:g2,D26P-D26E-N001-0P:g2,D26P-D26E-I001-0P:g3,D26P-D26E-N005-0P:g2]	EAR[DE+M1-C001:g2,H26Z-K001-S1:g2]
+ROW	P190	blind	altova diffdog	MECHANICAL	cat=devtools	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[DE+M1-C001:g2,DE+M1-I001:g2,DE+M1-N001:g2,DE+M2-C001:g2]	BM25F[D26P-D26E-C001-0P:g2,D26P-D26E-N001-0P:g2,D26P-D26E-I001-0P:g2,D26P-D26E-N005-0P:g2]	EAR[DE+M1-C001:g2,H26Z-K001-S1:g2]
+ROW	P191	blind	DE+M1-I001	MECHANICAL	cat=devtools	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[DE+M1-I001:g3]	BM25F[]	EAR[DE+M1-I001:g3]
+ROW	P192	blind	последовательный порт компонент	MECHANICAL	cat=devtools	kind=characteristic	exp=5	unresolved=0	nsic=0	EXACT[id:61204:g0,id:61205:g0,RL-M 00375-1S-25:g0,RL-M 00375-1S-50:g0]	BM25F[FEJG0-EU:g0,H-PS1028:g0,id:53447:g0,id:53448:g0]	EAR[id:499771:g0,3UB2P AL:g0,31UB2A12C:g0,3UBCP3:g0]
+ROW	P193	blind	difdog	MECHANICAL	cat=devtools	kind=typo	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[DE+M1-C001:g0,id:176606:g0,H26Z-K001-S1:g0]
+ROW	P194	blind	diff	MECHANICAL	cat=devtools	kind=prefix	exp=5	unresolved=0	nsic=0	EXACT[DE+M1-C001:g2,DE+M1-I001:g3,DE+M1-N001:g2,DE+M2-C001:g2]	BM25F[]	EAR[KS5600D5P11016G:g0,AU16GHB56CVBBGH:g0,CT32G56C46U5:g0,CT8G56C46U5:g0]
+ROW	P195	blind	powernurbs	MECHANICAL	cat=design	kind=ordinary	exp=3	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[]
+ROW	P196	blind	power solids	MECHANICAL	cat=design	kind=brand	exp=2	unresolved=0	nsic=0	EXACT[id:32359:g3,id:32360:g3,id:32375:g2,id:1610:g0]	BM25F[id:32360:g3,id:32359:g3,id:32375:g2,Cable IEC 320 C14 to C5:g0]	EAR[id:32359:g3,id:32375:g2,US20-5CRD-C00-MT:g0]
+ROW	P197	blind	rhino to max	MECHANICAL	cat=design	kind=characteristic	exp=2	unresolved=0	nsic=0	EXACT[id:32371:g3,id:32372:g3,id:11407:g1,id:11408:g1]	BM25F[id:19344:g1,id:222485:g1,id:19336:g1,id:19342:g1]	EAR[id:1704:g0,id:1764:g0,id:2804:g0,id:3115:g0]
+ROW	P198	blind	32372	MECHANICAL	cat=design	kind=sku	exp=2	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[]
+ROW	P199	blind	power	MECHANICAL	cat=design	kind=prefix	exp=3	unresolved=0	nsic=0	EXACT[id:1610:g2,id:1611:g2,id:1612:g2,id:1613:g2]	BM25F[id:32360:g2,Cable IEC 320 C14 to C5:g2,SCUT:g2,id:51838:g2]	EAR[id:7807:g2,id:10106:g2,id:32359:g2,id:32361:g2]
+ROW	P200	blind	ntfs for mac	MECHANICAL	cat=disk_utils	kind=ordinary	exp=1	unresolved=0	nsic=0	EXACT[PCJ-411091-BSU:g3,id:8147:g2,id:8148:g2,id:8149:g2]	BM25F[PCJ-411091-BSU:g3,id:8147:g2,id:8148:g2,id:8149:g2]	EAR[PCJ-411091-BSU:g3,id:8155:g1]
+ROW	P201	blind	paragon hfs	MECHANICAL	cat=disk_utils	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[PCJ-41715-BSE:g2,PCJ-41607-BSU:g3,PCJ-411091-BSU:g1,id:8147:g1]	BM25F[PCJ-41607-BSU:g3,PCJ-41715-BSE:g2,id:8225:g1,id:8226:g1]	EAR[PCJ-41715-BSE:g2,PCJ-41607-BSU:g3]
+ROW	P202	blind	ntfs linux	MECHANICAL	cat=disk_utils	kind=characteristic	exp=1	unresolved=0	nsic=0	EXACT[PCJ-41715-BSE:g3,id:343628:g2,id:7729:g0,id:7730:g0]	BM25F[PCJ-41715-BSE:g3,id:42227:g1,id:51837:g1,id:343628:g2]	EAR[PCJ-41715-BSE:g3]
+ROW	P203	blind	PCJ-41715-BSE	MECHANICAL	cat=disk_utils	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[PCJ-41715-BSE:g3]	BM25F[PCJ-41715-BSE:g3]	EAR[PCJ-41715-BSE:g3]
+ROW	P204	blind	sql backup	MECHANICAL	cat=disk_utils	kind=prefix	exp=5	unresolved=0	nsic=0	EXACT[id:35533:g2,id:35534:g2,id:35535:g2,id:35536:g2]	BM25F[300368888:g2,300368889:g2,300368890:g2,300368895:g3]	EAR[id:35533:g2,300368884:g2,id:62964:g2,HBPPIMSSQL:g2]
+ROW	P205	blind	wine etersoft	MECHANICAL	cat=system_software	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[id:48122:g3,id:48123:g3,id:48124:g2,id:48125:g2]	BM25F[id:173131:g3,id:173132:g2,id:173133:g2,id:173134:g2]	EAR[id:48122:g3,ASCON_PPO1_ОО-0069235:g3]
+ROW	P206	blind	вине етерсофт	MECHANICAL	cat=system_software	kind=typo	exp=5	unresolved=0	nsic=0	EXACT[id:264372:g0,BHR8117GL:g0,HEP204:g0,ZBW4355TY:g0]	BM25F[]	EAR[id:426:g0,id:427:g0,id:444:g0,id:457:g0]
+ROW	P207	blind	48124	MECHANICAL	cat=system_software	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[]
+ROW	P208	blind	монитор последовательного порта	MECHANICAL	cat=system_software	kind=characteristic	exp=1	unresolved=0	nsic=0	EXACT[id:173842:g0,id:173843:g0,id:19774:g1,id:19775:g1]	BM25F[id:173842:g0,id:173843:g0,AG493UCX2:g0,Q27P3CV:g0]	EAR[id:8498:g0,AS003-0012-2:g0,id:14440:g0,id:14490:g0]
+ROW	P209	blind	wine до 5000	MECHANICAL	cat=system_software	kind=price	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[id:173131:g3,ASCON_PPO1_ОО-0069235:g3,id:48122:g3,id:48123:g3]	EAR[id:48122:g3,383323:g0,45522:g0,UTC650E:g0]
+ROW	P210	blind	программа без wine	MECHANICAL	cat=system_software	kind=negation	exp=1	unresolved=0	nsic=0	EXACT[PIC-L3:g0,PIC-lite:g0,PIC-UPP-L1:g0,PIC-lite-UPP:g0]	BM25F[id:528829:g0,id:176957:g0,ECODO22:g0,PIC-D-01:g0]	EAR[id:528829:g0,id:176957:g0,ECODO22:g0,PIC-D-01:g0]
+ROW	P211	blind	cineplay	MECHANICAL	cat=multimedia	kind=ordinary	exp=3	unresolved=0	nsic=0	EXACT[id:100751:g3,id:100752:g3,id:100753:g3]	BM25F[id:100752:g3,id:100753:g3,id:100751:g3]	EAR[id:100751:g3]
+ROW	P212	blind	pro media tools	MECHANICAL	cat=multimedia	kind=brand	exp=3	unresolved=0	nsic=0	EXACT[id:67351:g3,id:100758:g3,id:100759:g3,id:10122:g0]	BM25F[id:67351:g3,id:100758:g3,id:100759:g3,id:280030:g0]	EAR[id:67351:g3]
+ROW	P213	blind	100751	MECHANICAL	cat=multimedia	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[]
+ROW	P214	blind	ceneplay	MECHANICAL	cat=multimedia	kind=typo	exp=3	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[id:100751:g3]
+ROW	P215	blind	navicat cloud	MECHANICAL	cat=saas	kind=ordinary	exp=1	unresolved=0	nsic=0	EXACT[NCPP1Y:g3,id:484:g0,id:486:g0,id:487:g0]	BM25F[NCPP1Y:g3,NSNF-XEEN-UPRE:g0,NSNF-XSEN-UPRE:g0,NMYS-XNEN-UPRE-O:g0]	EAR[NCPP1Y:g3]
+ROW	P216	blind	redhelper	MECHANICAL	cat=saas	kind=brand	exp=3	unresolved=0	nsic=0	EXACT[id:62523:g3,id:62524:g3,id:62525:g3,id:62528:g2]	BM25F[id:62523:g3,id:62524:g3,id:62525:g3,id:62528:g2]	EAR[id:62523:g3]
+ROW	P217	blind	zoho manageengine	MECHANICAL	cat=saas	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[14217.7N:g2,14227.7N:g2,14237.7N:g2,14247.7N:g2]	BM25F[41002.0PTS:g2,41002.0PTPPPAM:g2,41002.0PTIEPAM:g2,41002.0PTPPITSM:g2]	EAR[id:49409:g2,42114.4M2:g2,69006.1N1:g2,87116.6N:g2]
+ROW	P218	blind	NCPP1Y	MECHANICAL	cat=saas	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[NCPP1Y:g3]	BM25F[NCPP1Y:g3]	EAR[NCPP1Y:g3]
+ROW	P219	blind	redhelper до 6000	MECHANICAL	cat=saas	kind=price	exp=2	unresolved=0	nsic=0	EXACT[KL1962RDAFS:g0]	BM25F[id:62523:g3,id:62524:g3,OPTK001:g0,CS-CD975:g0]	EAR[id:62523:g3]
+ROW	P220	blind	облачная безопасность	MECHANICAL	cat=saas	kind=characteristic	exp=5	unresolved=0	nsic=0	EXACT[id:313833:g1,id:313834:g1,id:313835:g1,id:313836:g1]	BM25F[id:403719:g1,id:185625:g1,id:185626:g1,id:185627:g1]	EAR[id:403719:g1,id:313833:g1]
+ROW	P221	blind	навител	MECHANICAL	cat=navigation	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[id:39331:g2,NNRUS:g2,NNUPGR2018:g3]	BM25F[id:39331:g2,NNUPGR2018:g3,NNRUS:g2]	EAR[id:39330:g0,id:39331:g2,id:39332:g0,id:39333:g0]
+ROW	P222	blind	карты europa	MECHANICAL	cat=navigation	kind=typo	exp=5	unresolved=0	nsic=0	EXACT[id:22829:g1,id:22830:g1,id:22831:g1,id:22832:g1]	BM25F[3202:g1,3203:g1,3204:g1,3205:g1]	EAR[id:457:g0,id:489:g0,id:532:g0,id:8788:g0]
+ROW	P223	blind	39331	MECHANICAL	cat=navigation	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[]
+ROW	P224	blind	навигатор россия	MECHANICAL	cat=navigation	kind=slang	exp=3	unresolved=0	nsic=0	EXACT[id:39331:g2,NNRUS:g3,id:39343:g1,id:39348:g1]	BM25F[id:39331:g2,NNRUS:g3,id:39348:g1,FF15201:g0]	EAR[id:39331:g2]
+ROW	P225	blind	навител до 1100	MECHANICAL	cat=navigation	kind=price	exp=5	unresolved=0	nsic=0	EXACT[NNUPGR2018:g3,TC1100X8600DIG000WS00-ST12SC:g0]	BM25F[NNUPGR2018:g3,id:39331:g1,NNRUS:g1]	EAR[id:39330:g0,id:39331:g1,id:39332:g0,id:39333:g0]
+ROW	P226	blind	карты без навител	MECHANICAL	cat=navigation	kind=negation	exp=7	unresolved=0	nsic=0	EXACT[id:143559:g1,id:143560:g1,id:534023:g1,id:2167:g0]	BM25F[3202:g3,3203:g3,3204:g3,3205:g1]	EAR[id:8788:g1,USB-N10 NANO:g1,UE200:g1,3001:g0]
+ROW	P227	blind	нейросеть лика	MECHANICAL	cat=ai	kind=ordinary	exp=3	unresolved=0	nsic=0	EXACT[id:538540:g2,id:538541:g3,id:538542:g3,id:538543:g3]	BM25F[id:538540:g2,id:538541:g3,id:538542:g3,id:538543:g3]	EAR[id:538540:g2,id:538541:g3]
+ROW	P228	blind	voicelab	MECHANICAL	cat=ai	kind=brand	exp=3	unresolved=0	nsic=0	EXACT[id:538449:g3,id:538450:g2,id:538451:g2,id:538452:g2]	BM25F[id:538449:g3,id:538450:g2,id:538452:g2,id:538451:g2]	EAR[id:538449:g3]
+ROW	P229	blind	scout argument	MECHANICAL	cat=ai	kind=brand	exp=2	unresolved=0	nsic=0	EXACT[id:535323:g3,id:535324:g3]	BM25F[id:535323:g3,id:535324:g3]	EAR[]
+ROW	P230	blind	538541	MECHANICAL	cat=ai	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[]
+ROW	P231	blind	лика	MECHANICAL	cat=ai	kind=prefix	exp=3	unresolved=0	nsic=0	EXACT[id:39339:g2,id:39342:g2,id:39349:g2,id:39350:g2]	BM25F[id:538540:g2,id:538541:g3,id:538542:g3,id:538543:g3]	EAR[id:19483:g0,id:19504:g0,id:19551:g0,id:39363:g0]
+ROW	P232	blind	радиотелефон panasonic	MECHANICAL	cat=telephony	kind=ordinary	exp=6	unresolved=0	nsic=0	EXACT[KX-TG1611RUF:g3,KX-TG1611RUR:g3,KX-TG1612RUH:g2,KX-TG2511RUN:g2]	BM25F[KX-TG1611RUF:g3,KX-TG1611RUR:g3,KX-TG1612RUH:g2,KX-TG2511RUN:g2]	EAR[KX-TG1611RUF:g3,KX-TG1612RUH:g2,KX-TG2511RUN:g2,KX-TG2512RUN:g2]
+ROW	P233	blind	voip шлюз d-link	MECHANICAL	cat=telephony	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[DVG-5008SG/A1A:g3]	BM25F[DVG-5008SG/A1A:g3,DSL-2640U/R1A:g0,DSL-245GR/R1A:g0,DSL-224/R1A:g0]	EAR[]
+ROW	P234	blind	KX-TG1611RUF	MECHANICAL	cat=telephony	kind=sku	exp=4	unresolved=0	nsic=0	EXACT[KX-TG1611RUF:g3]	BM25F[KX-TG1611RUF:g3]	EAR[KX-TG1611RUF:g3]
+ROW	P235	blind	телефон с двумя трубками	MECHANICAL	cat=telephony	kind=characteristic	exp=5	unresolved=0	nsic=0	EXACT[id:31097:g1,id:31098:g1,id:31099:g1,id:31100:g1]	BM25F[WP825:g1,WP822:g1,WP816:g1,GXP-1615:g1]	EAR[id:426:g0,id:1465:g0,id:1490:g0,id:1520:g0]
+ROW	P236	blind	радиотелефон до 4000	MECHANICAL	cat=telephony	kind=price	exp=4	unresolved=0	nsic=0	EXACT[]	BM25F[S30852-H2801-S301:g3,S30852-H2801-S301:g3,KX-TG1611RUF:g3,KX-TG1611RUR:g3]	EAR[KX-TG1611RUF:g3,S30852-H2801-S301:g3]
+ROW	P237	blind	телефон без panasonic	MECHANICAL	cat=telephony	kind=negation	exp=5	unresolved=0	nsic=0	EXACT[VP59-Teams Edition:g1,VP59-VCS Edition:g1,VP59:g1,IPM58:g1]	BM25F[WP825:g1,WP822:g1,WP816:g1,GXP-1615:g1]	EAR[SIP-T19 E2:g1,SIP-T23G:g1,SIP-T42S:g1,CP920:g1]
+ROW	P238	blind	пластик для 3d принтера	MECHANICAL	cat=3d	kind=ordinary	exp=1	unresolved=0	nsic=0	EXACT[CS-3D-ABS-750-ORANGE:g3,id:8788:g0,id:8789:g0,id:8790:g0]	BM25F[CS-3D-ABS-750-ORANGE:g3,PICASO PVA:g1,PICASO PLA:g1,PICASO ABS:g1]	EAR[CS-3D-ABS-750-ORANGE:g3,id:329428:g0,PICASO ABS:g1,id:8788:g0]
+ROW	P239	blind	сопло picaso	MECHANICAL	cat=3d	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[PICASO Сопло 1:g3,PICASO Сопло 2:g2,PICASO Стекло 3:g1,PICASO Стекло 4:g1]	BM25F[PICASO Сопло 1:g3,PICASO Сопло 2:g2,PICASO Нагреватель 3:g1,PICASO Нагреватель 2:g1]	EAR[PICASO Нагреватель 1:g1,PICASO Нагреватель 2:g1,PICASO Сопло 1:g3,PICASO Сопло 2:g2]
+ROW	P240	blind	стекло для платформы	MECHANICAL	cat=3d	kind=characteristic	exp=5	unresolved=0	nsic=0	EXACT[PICASO Стекло 3:g3,PICASO Стекло 4:g2,PICASO Стекло 5:g3,PICASO Стекло 6:g3]	BM25F[PICASO Стекло 3:g3,PICASO Стекло 4:g2,PICASO Стекло 1:g3,PICASO Стекло 2:g3]	EAR[PICASO Стекло 3:g3,PICASO Стекло 4:g2,PICASO Стекло 5:g3,PICASO Стекло 6:g3]
+ROW	P241	blind	PICASO PLA	MECHANICAL	cat=3d	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[PICASO PLA:g3]	BM25F[PICASO PLA:g3]	EAR[PICASO PLA:g3]
+ROW	P242	blind	abs пластик	MECHANICAL	cat=3d	kind=prefix	exp=1	unresolved=0	nsic=0	EXACT[CS-3D-ABS-750-ORANGE:g2,id:8788:g0,id:8789:g0,id:8790:g0]	BM25F[CS-3D-ABS-750-ORANGE:g2,PICASO ABS:g3,id:59907:g0,id:199614:g0]	EAR[CS-3D-ABS-750-ORANGE:g2,PICASO ABS:g3,PICASO PETG:g0,920-009393:g0]
+ROW	P243	blind	usb концентратор	MECHANICAL	cat=accessories	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[UH700:g2,UH400:g2,BU-HUB4-U2.0-SLIM:g3,BU-HUB7-U2.0:g3]	BM25F[UH700:g2,DHUB-4USB-C-2.0:g2,DHUB-4USB-C-3.0:g2,BU-HUB4-U2.0-SLIM:g3]	EAR[UH700:g2,UH400:g2,BU-HUB4-U2.0-SLIM:g3,BU-HUB7-U2.0:g3]
+ROW	P244	blind	hub tp link	MECHANICAL	cat=accessories	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[UH400:g2,UC400:g2,id:64134:g2,id:64135:g2]	BM25F[UC400:g2,UH400:g2,MC110CS:g0,MC112CS:g0]	EAR[]
+ROW	P245	blind	UH700	MECHANICAL	cat=accessories	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[UH700:g3]	BM25F[UH700:g3]	EAR[UH700:g3]
+ROW	P246	blind	подставка buro	MECHANICAL	cat=accessories	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[BU-LCP156-B114:g2,BU-LCP156-B208:g2,BU-LCP156-B214:g2,BU-LCP156-B214H:g2]	BM25F[BU-804:g2,BU-LCP156-B114:g2,BU-LCP156-B208:g2,BU-LCP156-B214:g2]	EAR[BU-LCP156-B114:g2,BU-LCP156-B208:g2,BU-LCP156-B214:g2,BU-LCP156-B214H:g2]
+ROW	P247	blind	usb hub до 500	MECHANICAL	cat=accessories	kind=price	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[BU-USBC-HUB-4U21:g3,BU-USBC-HUB-7U2:g3,HUB-4U2.0-UC-DS:g1]	EAR[BU-USBC-HUB-4U21:g3,BU-USBC-HUB-7U2:g3,HUB-4U2.0-UC-DS:g1]
+ROW	P248	blind	концентратор без tp link	MECHANICAL	cat=accessories	kind=negation	exp=5	unresolved=0	nsic=0	EXACT[id:22859:g0,id:22860:g0,id:22861:g0,id:22862:g0]	BM25F[DUB-2325/A2A:g1]	EAR[BU-HUB4-U2.0-SLIM:g3,BU-HUB7-U2.0:g3,BU-HUB4-U3.0-S:g1,HUB-4U3.0-UC-G:g1]
+ROW	P249	blind	моноблок	MECHANICAL	cat=desktop	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[id:195165:g2,id:195166:g2,id:329428:g2,id:339554:g2]	BM25F[id:329428:g2,id:339558:g2,id:339559:g2,id:339565:g2]	EAR[920-007948:g0,id:195165:g2,45270:g0,id:329428:g2]
+ROW	P250	blind	минипк	MECHANICAL	cat=desktop	kind=slang	exp=5	unresolved=0	nsic=0	EXACT[IFNTP3Q32:g3,DPP3-8CXW01:g3,DPP3-ADXW01:g3,MU9E3HN/A:g0]	BM25F[IFNTP3Q32:g3,DPP3-8CXW01:g3,DPP3-ADXW01:g3,9H6E6ET:g3]	EAR[id:173830:g0,KX-TS2350RUW:g0,id:233103:g0,id:256458:g0]
+ROW	P251	blind	моноблок digma	MECHANICAL	cat=desktop	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[DM23P3-8CXW02:g3,DM23P3-ADXW02:g3,DM27P5-ADXW02:g3,id:195165:g1]	BM25F[DM23P3-8CXW02:g3,DM23P3-ADXW02:g3,DM27P5-ADXW02:g3,id:329428:g1]	EAR[]
+ROW	P252	blind	IFNTP3Q32	MECHANICAL	cat=desktop	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[IFNTP3Q32:g3]	BM25F[IFNTP3Q32:g3]	EAR[IFNTP3Q32:g3]
+ROW	P253	blind	моноблок до 60000	MECHANICAL	cat=desktop	kind=price	exp=1	unresolved=0	nsic=0	EXACT[NLS-NQuire500-W4-SL:g1,NLS-NQuire700-W4-SL:g1,KL1962RDAFS:g0,BBZ-*C-12M-5-A3:g0]	BM25F[NLS-NQuire500-W4-SL:g1,NLS-NQuire700-W4-SL:g1,DM23P3-8CXW02:g3,id:195165:g1]	EAR[920-007948:g0,id:195165:g1,45270:g0,1474598:g0]
+ROW	P254	blind	моноблок без lenovo	MECHANICAL	cat=desktop	kind=negation	exp=5	unresolved=0	nsic=0	EXACT[id:2167:g0,id:2168:g0,id:2169:g0,id:2170:g0]	BM25F[9S6-AE0721-1475:g1,9S6-AF8231-1033:g3,9S6-AE0721-1477:g3,id:329428:g1]	EAR[id:195165:g1,id:329428:g1,id:339554:g1,id:339555:g1]
+ROW	P255	blind	monoblock	MECHANICAL	cat=desktop	kind=typo	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[id:195165:g0,id:329428:g0,id:339554:g0,id:339555:g0]
+ROW	P256	blind	все в одном компьютер	MECHANICAL	cat=desktop	kind=characteristic	exp=5	unresolved=0	nsic=0	EXACT[id:448601:g0,id:19292:g0,id:19293:g0,id:19294:g0]	BM25F[id:31308:g0,id:31326:g0,id:31333:g0,id:31266:g0]	EAR[id:3380:g0,id:9008:g0,id:9983:g0,id:10021:g0]
+ROW	P257	blind	блок питания accord	MECHANICAL	cat=components	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[ACC-P300W:g3,ACC-350-12:g3,ACC-400-12:g3,ACC-450-12:g2]	BM25F[ACC-P300W:g3,ACC-350-12:g3,ACC-400-12:g3,ACC-450-12:g2]	EAR[ACC-P300W:g3,ACC-350-12:g3,ACC-400-12:g3,ACC-450-12:g2]
+ROW	P258	blind	видеокарта asus	MECHANICAL	cat=components	kind=brand	exp=6	unresolved=0	nsic=0	EXACT[GT730-SL-2GD5-BRK:g2,GT1030-SL-2G-BRK:g2,GT1030-2G-BRK:g2,DUAL-RTX3050-O8G-V2:g2]	BM25F[GT730-SL-2GD5-BRK:g2,GT1030-SL-2G-BRK:g2,GT1030-2G-BRK:g2,DUAL-RTX3050-O8G-V2:g2]	EAR[GT730-SL-2GD5-BRK:g2,GT1030-SL-2G-BRK:g2,DUAL-RTX3050-O8G-V2:g2,90YV0MH2-M0NA00:g2]
+ROW	P259	blind	GT1030-SL-2G-BRK	MECHANICAL	cat=components	kind=sku	exp=3	unresolved=0	nsic=0	EXACT[GT1030-SL-2G-BRK:g3]	BM25F[GT1030-SL-2G-BRK:g3]	EAR[GT1030-SL-2G-BRK:g3]
+ROW	P260	blind	видеокарта до 12000	MECHANICAL	cat=components	kind=price	exp=5	unresolved=0	nsic=0	EXACT[KL1962RDAFS:g0,BBZ-*C-12M-5-A3:g0]	BM25F[id:540328:g0,GT730-SL-2GD5-BRK:g3,GT1030-SL-2G-BRK:g1,GT 710 2GD3H LP:g3]	EAR[GT730-SL-2GD5-BRK:g3,GT1030-SL-2G-BRK:g1,GT 710 2GD3H LP:g3,GT 1030 AERO ITX 2GD4 OC:g3]
+ROW	P261	blind	блок питания 500w	MECHANICAL	cat=components	kind=characteristic	exp=4	unresolved=0	nsic=0	EXACT[ACC-500-12:g3,ACC-500-NP:g3,FZ500R:g3,DPSU-500W-WH:g3]	BM25F[FZ500R:g3,ACC-500-12:g3,ACC-500-NP:g3,DPSU-500W-WH:g3]	EAR[ACC-500-12:g3,FZ500R:g3,DPSU-500W-WH:g3]
+ROW	P262	blind	блок питания без accord	MECHANICAL	cat=components	kind=negation	exp=5	unresolved=0	nsic=0	EXACT[id:173987:g0,id:173988:g0,id:451730:g0,BGW74:g1]	BM25F[5VDC.1.2A:g0,FZ500R:g3,TFX300S:g3,R-PN750D-FC0B-WGEU-V2:g1]	EAR[id:129185:g0,D65U:g0,D90U:g0,E120:g0]
+ROW	P263	blind	spire xls	MECHANICAL	cat=office_apps	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[300448678:g3,300425673:g3,id:52457:g2,id:52458:g2]	BM25F[300448678:g3,300425673:g3,300933862:g2,300933866:g2]	EAR[]
+ROW	P264	blind	e iceblue	MECHANICAL	cat=office_apps	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[300425679:g1,id:52443:g1,id:52444:g1,id:52445:g1]	BM25F[310526610:g0,id:52472:g0,id:52484:g0,300433863:g0]	EAR[300425679:g1,300447985:g0,300448678:g3,300444102:g0]
+ROW	P265	blind	300448678	MECHANICAL	cat=office_apps	kind=sku	exp=2	unresolved=0	nsic=0	EXACT[300448678:g3]	BM25F[300448678:g3]	EAR[300448678:g3]
+ROW	P266	blind	spire spreadsheet	MECHANICAL	cat=office_apps	kind=prefix	exp=4	unresolved=0	nsic=0	EXACT[300444203:g3,id:52537:g2,id:52538:g2,id:52539:g2]	BM25F[300444203:g3,id:52537:g2,id:52538:g2,id:52539:g2]	EAR[300444203:g3]
+ROW	P267	blind	вккб	MECHANICAL	cat=education_software	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[БК-М1-ИНД:g3,БК-КП4-ИНД:g3,БК-М1-СЕТ-02:g3,БК-М1-СЕТ-03:g2]	BM25F[БК-М1-КОЛ-02:g2,БК-М1-КОЛ-03:g2,БК-М1-КОЛ-04:g2,БК-М1-КОЛ-05:g2]	EAR[1103:g0,БК-М1-ИНД:g3,SNA-BR2/35:g0,2305:g0]
+ROW	P268	blind	коробочная версия максимум	MECHANICAL	cat=education_software	kind=brand	exp=5	unresolved=0	nsic=0	EXACT[БК-М1-ИНД:g3,БК-М1-СЕТ-02:g3,БК-М1-СЕТ-03:g3,БК-М1-СЕТ-04:g3]	BM25F[БК-М1-КОЛ-02:g2,БК-М1-КОЛ-03:g2,БК-М1-КОЛ-04:g2,БК-М1-КОЛ-05:g2]	EAR[БК-М1-ИНД:g3]
+ROW	P269	blind	БК-М1-ИНД	MECHANICAL	cat=education_software	kind=sku	exp=1	unresolved=0	nsic=0	EXACT[БК-М1-ИНД:g3]	BM25F[БК-М1-ИНД:g3]	EAR[БК-М1-ИНД:g3]
+ROW	P270	blind	удаленный доступ tektonit	MECHANICAL	cat=remote_access	kind=ordinary	exp=10	unresolved=0	nsic=0	EXACT[id:173820:g3,id:173821:g3,id:173822:g3,id:173823:g3]	BM25F[id:173829:g3,id:173820:g3,id:173821:g3,id:173822:g3]	EAR[id:173820:g3]
+ROW	P271	blind	RMS 7.1	MECHANICAL	cat=remote_access	kind=prefix	exp=10	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[]
+ROW	P272	blind	173820	MECHANICAL	cat=remote_access	kind=sku	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[]
+ROW	P273	blind	удаленка	MECHANICAL	cat=remote_access	kind=slang	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[id:64062:g0,id:67129:g0,id:204606:g0,id:204687:g0]
+ROW	P274	blind	сканер штрихкодов	MECHANICAL	cat=retail	kind=ordinary	exp=5	unresolved=0	nsic=0	EXACT[1472G2D-2USB-5-R:g2,DS2208-SR7U2100AZW:g2,DS3608-SR3U4600VZW:g2,MD6600AT-HD:g2]	BM25F[MD6600AT-HD:g2,CS3290HD-2D+:g2,NLS-FM430L-U:g2,NLS-FR8080-20:g2]	EAR[1472G2D-2USB-5-R:g2,DS2208-SR7U2100AZW:g2,DS3608-SR3U4600VZW:g2,id:339556:g0]
+ROW	P275	blind	skanner	MECHANICAL	cat=retail	kind=typo	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[id:33524:g0,id:33530:g0,id:46780:g0,id:53380:g0]
+ROW	P276	blind	DS2208-SR7U2100AZW	MECHANICAL	cat=retail	kind=sku	exp=2	unresolved=0	nsic=0	EXACT[DS2208-SR7U2100AZW:g3]	BM25F[DS2208-SR7U2100AZW:g3]	EAR[DS2208-SR7U2100AZW:g3]
+ROW	P277	blind	счетчик банкнот	MECHANICAL	cat=retail	kind=characteristic	exp=5	unresolved=0	nsic=0	EXACT[FRZ-044676:g2,SYS-039183:g3,M-ER5034:g2,M-ER5521:g2]	BM25F[SYS-040492:g2,FRZ-042906:g2,M-ER5513:g3,M-ER5514:g3]	EAR[SYS-040145:g0,FRZ-044676:g2,SYS-039183:g3,M-ER5034:g2]
+ROW	P278	blind	сканер без zebra	MECHANICAL	cat=retail	kind=negation	exp=5	unresolved=0	nsic=0	EXACT[id:173832:g0,id:173839:g0,id:173840:g0,id:173841:g0]	BM25F[3850V632:g0,000-0972-02G:g0,000-0870-02G:g0,000-1129-02G:g0]	EAR[L2757A#B19:g0,2996C010:g0,Jinn-Client-1.x[1-50]-SP1Y+XSpider:g0,SD5-PE-1Y-L+XSpider:g0]
+ROW	P279	blind	чековый принтер	MECHANICAL	cat=retail	kind=prefix	exp=7	unresolved=0	nsic=0	EXACT[1007:g3,1014:g3,id:16020:g0,id:16021:g0]	BM25F[1007:g3,1014:g3,MH341T-A001-0302:g0,T1023NW:g0]	EAR[4588:g0,1007:g3,1014:g3,99-065A901-00LF00:g0]
+ROW	P280	blind	кулинарные рецепты	MECHANICAL	cat=ebooks	kind=ordinary	exp=3	unresolved=0	nsic=0	EXACT[id:473873:g3,id:473874:g3,id:473875:g3,id:473876:g2]	BM25F[id:473873:g3,id:473874:g3,id:473875:g3,id:473876:g2]	EAR[id:473873:g3]
+ROW	P281	blind	библиотека риск менеджмента	MECHANICAL	cat=ebooks	kind=characteristic	exp=1	unresolved=0	nsic=0	EXACT[id:362020:g3,id:51353:g0,id:51354:g0,id:67405:g0]	BM25F[id:362020:g3,id:294897:g0,id:129332:g0,id:488465:g0]	EAR[ST2000NM0055:g0,ST2000VM003:g0,MICROUSB2.0:g0,ST4000DM004:g0]
+ROW	P282	blind	crfyth	MECHANICAL	cat=retail	kind=layout	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[L2757A#B19:g0,2996C010:g0,Jinn-Client-1.x[1-50]-SP1Y+XSpider:g0,SD5-PE-1Y-L+XSpider:g0]
+ROW	P283	blind	lhtkm	MECHANICAL	cat=tools	kind=layout	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[338-CHTK:g0]
+ROW	P284	blind	vjyj,kjr	MECHANICAL	cat=desktop	kind=layout	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[id:10999:g0,id:11030:g0,id:11060:g0,id:11078:g0]
+ROW	P285	blind	ufhybnehf	MECHANICAL	cat=gadgets	kind=layout	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[A4TECH G500:g0,HS-50:g0,HS-60:g0,id:89013:g0]
+ROW	P286	blind	[hfybkbot	MECHANICAL	cat=nas	kind=layout	exp=5	unresolved=0	nsic=0	EXACT[]	BM25F[]	EAR[id:61210:g0,FS-56207:g0,FS-56276:g0,FS-56209:g0]
+
+MASKING DETAIL (operator only; not shown to judges)
+MAP	P001	серверы	EXACT=S1	BM25F=S2	EAR=S3	seed=95f579ff4456f0e4
+MAP	P002	сервак депо	EXACT=S1	BM25F=S3	EAR=S2	seed=c2718db5591538b2
+MAP	P003	серверр	EXACT=S2	BM25F=S3	EAR=S1	seed=95f574ff4456cb65
+MAP	P004	serwer	EXACT=S3	BM25F=S1	EAR=S2	seed=3ae0f731e8043c00
+MAP	P005	rack сервер supermicro	EXACT=S1	BM25F=S2	EAR=S3	seed=55238147ea88a932
+MAP	P006	сервер depo storm	EXACT=S2	BM25F=S3	EAR=S1	seed=76c76f6e19dac615
+MAP	P007	сервер inferit	EXACT=S3	BM25F=S1	EAR=S2	seed=bd238143d262dba5
+MAP	P008	supermicro 621p	EXACT=S1	BM25F=S2	EAR=S3	seed=8aef1d15e87ec5d0
+MAP	P009	supermicro SYS-621P-TRT	EXACT=S2	BM25F=S1	EAR=S3	seed=4d2337cf06a48ec3
+MAP	P010	sys 621p tr	EXACT=S1	BM25F=S2	EAR=S3	seed=b8982c941093978e
+MAP	P011	сервер до 1100000	EXACT=S1	BM25F=S3	EAR=S2	seed=730f662fa2aa11ea
+MAP	P012	сервер без DEPO	EXACT=S3	BM25F=S1	EAR=S2	seed=542157414c70d6fd
+MAP	P013	серверная платформа asus	EXACT=S3	BM25F=S2	EAR=S1	seed=dba0f015f12a6d88
+MAP	P014	шасси supermicro 2u	EXACT=S1	BM25F=S2	EAR=S3	seed=fcf3328caf1a484b
+MAP	P015	микросервер depo	EXACT=S3	BM25F=S1	EAR=S2	seed=dfed6b6d6e3bad63
+MAP	P016	стойка серверная 42u	EXACT=S1	BM25F=S2	EAR=S3	seed=43f46c074e15ac76
+MAP	P017	серверное железо	EXACT=S2	BM25F=S1	EAR=S3	seed=c6eb3b338862bb5c
+MAP	P018	комплектующие для сервера	EXACT=S1	BM25F=S3	EAR=S2	seed=d64f83417d51d637
+MAP	P019	вентилятор для сервера	EXACT=S1	BM25F=S3	EAR=S2	seed=5a8658a5e66073b3
+MAP	P020	серверные опции dell	EXACT=S1	BM25F=S3	EAR=S2	seed=eb3cae928a874c5b
+MAP	P021	supermicro шасси 4u	EXACT=S3	BM25F=S2	EAR=S1	seed=9acaceb05f0d24ad
+MAP	P022	оперативная память	EXACT=S2	BM25F=S3	EAR=S1	seed=24ab4518d732bf58
+MAP	P023	оперативка кингстон	EXACT=S2	BM25F=S3	EAR=S1	seed=f9799b03667eb930
+MAP	P024	gfvznm	EXACT=S1	BM25F=S2	EAR=S3	seed=d8e2ccf00c7a581c
+MAP	P025	память кингстон ddr4	EXACT=S3	BM25F=S1	EAR=S2	seed=effebfc15ca3e711
+MAP	P026	ddr5 16gb	EXACT=S2	BM25F=S1	EAR=S3	seed=a65388bc251cb30f
+MAP	P027	kingston fury 32gb	EXACT=S1	BM25F=S3	EAR=S2	seed=4f18ac49f3f5bb09
+MAP	P028	KVR32N22D8/16	EXACT=S1	BM25F=S2	EAR=S3	seed=0e89556401080dda
+MAP	P029	память до 5000	EXACT=S2	BM25F=S1	EAR=S3	seed=70bf3fae5f7cbfc0
+MAP	P030	оперативка для ноутбука ddr4	EXACT=S3	BM25F=S1	EAR=S2	seed=b490afe134106fde
+MAP	P031	память ddr3 8gb	EXACT=S2	BM25F=S3	EAR=S1	seed=bd5fc94054987291
+MAP	P032	патриот ддр4 32	EXACT=S2	BM25F=S3	EAR=S1	seed=7d2d251195539b3c
+MAP	P033	оперативная память без kingston	EXACT=S2	BM25F=S3	EAR=S1	seed=b23a7fe587e3680a
+MAP	P034	оперативка для сервера	EXACT=S2	BM25F=S3	EAR=S1	seed=99c65b056b14c0b9
+MAP	P035	серверная память ddr5 64gb	EXACT=S2	BM25F=S3	EAR=S1	seed=0b8b74457f610a94
+MAP	P036	ноутбук	EXACT=S1	BM25F=S3	EAR=S2	seed=a2280801e057532b
+MAP	P037	ноутбук леново	EXACT=S1	BM25F=S3	EAR=S2	seed=331d2872da035ca0
+MAP	P038	ноутбук thinkbook	EXACT=S3	BM25F=S2	EAR=S1	seed=b7a884bef71b2596
+MAP	P039	ноутбук asus	EXACT=S2	BM25F=S1	EAR=S3	seed=f860f4f920db8c8b
+MAP	P040	yjene,er	EXACT=S1	BM25F=S2	EAR=S3	seed=2014f607b72b172e
+MAP	P041	ноут	EXACT=S2	BM25F=S3	EAR=S1	seed=a00ab96125f9c106
+MAP	P042	ноутбук core i5	EXACT=S3	BM25F=S1	EAR=S2	seed=6d8ca9def5ec07e0
+MAP	P043	ноутбук до 100000	EXACT=S2	BM25F=S1	EAR=S3	seed=199ffe0edeb8b1f8
+MAP	P044	ноутбук без asus	EXACT=S1	BM25F=S2	EAR=S3	seed=48a3106bb95ff24c
+MAP	P045	8Z4M8AV	EXACT=S2	BM25F=S3	EAR=S1	seed=0b5f6d38b1b75632
+MAP	P046	hp probook 440	EXACT=S2	BM25F=S3	EAR=S1	seed=d7fc1d477e96e2b2
+MAP	P047	ноутбук асер аспайр	EXACT=S1	BM25F=S2	EAR=S3	seed=7807ccff3dec2976
+MAP	P048	ноутбук ryzen 7	EXACT=S1	BM25F=S2	EAR=S3	seed=7b027f40fcbb482c
+MAP	P049	коммутатор	EXACT=S3	BM25F=S2	EAR=S1	seed=dabbbc60849a5713
+MAP	P050	коммутатор tp-link	EXACT=S3	BM25F=S2	EAR=S1	seed=594d88a7bc2c4280
+MAP	P051	rjvvenfnjh	EXACT=S3	BM25F=S1	EAR=S2	seed=eb34d386e84857bd
+MAP	P052	tp link гигабитный коммутатор	EXACT=S2	BM25F=S1	EAR=S3	seed=3968fb0152cb7f69
+MAP	P053	TL-SF1005D	EXACT=S1	BM25F=S2	EAR=S3	seed=f157e88d2b2b5a84
+MAP	P054	wifi роутер	EXACT=S3	BM25F=S2	EAR=S1	seed=12761b982c44def3
+MAP	P055	микротик роутер	EXACT=S2	BM25F=S3	EAR=S1	seed=39ddd651c72792e4
+MAP	P056	hjenth	EXACT=S3	BM25F=S2	EAR=S1	seed=5ab122cc1e0b3375
+MAP	P057	роутер до 2000	EXACT=S2	BM25F=S1	EAR=S3	seed=1e5e0772c1d3473a
+MAP	P058	точка доступа tp-link	EXACT=S1	BM25F=S3	EAR=S2	seed=2121a53130af1916
+MAP	P059	коммутатор без d-link	EXACT=S3	BM25F=S2	EAR=S1	seed=aadf21e97f03661f
+MAP	P060	сетевая карта 10g	EXACT=S1	BM25F=S2	EAR=S3	seed=48e06bd404571e8d
+MAP	P061	межсетевой экран	EXACT=S1	BM25F=S3	EAR=S2	seed=49dfbb25f91ba7f1
+MAP	P062	точки доступа вайфай	EXACT=S2	BM25F=S3	EAR=S1	seed=ab21b638b909f7a6
+MAP	P063	антивирус	EXACT=S1	BM25F=S3	EAR=S2	seed=9024956b4ffe0ca1
+MAP	P064	антивирус касперского	EXACT=S1	BM25F=S3	EAR=S2	seed=7804a208c9357763
+MAP	P065	fynbdbhec	EXACT=S2	BM25F=S3	EAR=S1	seed=ab3ebf4603941837
+MAP	P066	антивирус для дома	EXACT=S2	BM25F=S1	EAR=S3	seed=b7f81d80a0d20ae4
+MAP	P067	dr.web katana	EXACT=S2	BM25F=S3	EAR=S1	seed=08d9560a918c7f46
+MAP	P068	Kaspersky Endpoint Security	EXACT=S2	BM25F=S3	EAR=S1	seed=179f69b0a385e83a
+MAP	P069	антивирус до 2000	EXACT=S2	BM25F=S1	EAR=S3	seed=21da616b9f1ec5f9
+MAP	P070	антивирус без dr.web	EXACT=S2	BM25F=S3	EAR=S1	seed=855c70e2e51302a4
+MAP	P071	касперски ендпоинт	EXACT=S2	BM25F=S1	EAR=S3	seed=b5bf6c4083981ec0
+MAP	P072	KL4867RAKFS	EXACT=S2	BM25F=S1	EAR=S3	seed=ab1d534be892a917
+MAP	P073	антивирус для малого бизнеса	EXACT=S1	BM25F=S3	EAR=S2	seed=4e26caf88e964944
+MAP	P074	касперски	EXACT=S3	BM25F=S2	EAR=S1	seed=5b94a723675ef7bf
+MAP	P075	антивирусная защита для сервера	EXACT=S1	BM25F=S2	EAR=S3	seed=065e6678c53143e7
+MAP	P076	1с	EXACT=S1	BM25F=S3	EAR=S2	seed=1303a35453165d33
+MAP	P077	1с управление автотранспортом	EXACT=S3	BM25F=S1	EAR=S2	seed=9b320c63848490d0
+MAP	P078	1с usb лицензия	EXACT=S1	BM25F=S2	EAR=S3	seed=c5915af60c34215e
+MAP	P079	1с на 10 рабочих мест	EXACT=S3	BM25F=S1	EAR=S2	seed=8e2b12a0db7c9e07
+MAP	P080	1с битрикс	EXACT=S2	BM25F=S3	EAR=S1	seed=cf5e61e6d7fc7eae
+MAP	P081	1s управление автотранспортом	EXACT=S2	BM25F=S3	EAR=S1	seed=2d17b29c3a16a7bf
+MAP	P082	1с транспорт	EXACT=S2	BM25F=S3	EAR=S1	seed=7af670a57d12fb0d
+MAP	P083	лицензия 1с на 1 рабочее место	EXACT=S2	BM25F=S1	EAR=S3	seed=d56a6ead64592938
+MAP	P084	windows 11 pro	EXACT=S1	BM25F=S3	EAR=S2	seed=4cf005e194f9b296
+MAP	P085	windows 11 home	EXACT=S1	BM25F=S3	EAR=S2	seed=3ce240dcb689b4ca
+MAP	P086	wins 11	EXACT=S3	BM25F=S2	EAR=S1	seed=72510de8a9863cf1
+MAP	P087	office 2024	EXACT=S1	BM25F=S2	EAR=S3	seed=79f156b0c534a9de
+MAP	P088	microsoft 365 для бизнеса	EXACT=S1	BM25F=S3	EAR=S2	seed=0a4d805e93482129
+MAP	P089	office до 50000	EXACT=S1	BM25F=S2	EAR=S3	seed=94bce9ec4545cd73
+MAP	P090	mc office 2024	EXACT=S3	BM25F=S1	EAR=S2	seed=d8b0786a25d40b98
+MAP	P091	финридер	EXACT=S1	BM25F=S2	EAR=S3	seed=cfc6ff461c6d1341
+MAP	P092	finereader 15	EXACT=S1	BM25F=S2	EAR=S3	seed=26e2c60a2f423bdd
+MAP	P093	по для резервного копирования	EXACT=S1	BM25F=S3	EAR=S2	seed=d2830761ff25aaae
+MAP	P094	кибер бекап	EXACT=S3	BM25F=S1	EAR=S2	seed=86a0fef22c670718
+MAP	P095	handy backup	EXACT=S2	BM25F=S3	EAR=S1	seed=8b8e4e5962707092
+MAP	P096	резервная копия сервера	EXACT=S3	BM25F=S1	EAR=S2	seed=eec70e9e357c05af
+MAP	P097	роса виртуализация	EXACT=S1	BM25F=S3	EAR=S2	seed=8aa2cdaa204014a6
+MAP	P098	аналог вмware	EXACT=S2	BM25F=S3	EAR=S1	seed=cebd97acfd7b7532
+MAP	P099	ред софт	EXACT=S3	BM25F=S1	EAR=S2	seed=aa52d97e9ef35266
+MAP	P100	по для sql server	EXACT=S1	BM25F=S2	EAR=S3	seed=f0a750870bffd573
+MAP	P101	ssd 1tb	EXACT=S2	BM25F=S3	EAR=S1	seed=8e02ef99bd957359
+MAP	P102	кингстон a400	EXACT=S3	BM25F=S1	EAR=S2	seed=291b8c8634e83583
+MAP	P103	nvme m.2	EXACT=S1	BM25F=S2	EAR=S3	seed=cc3b48308f8523a1
+MAP	P104	ssd до 5000	EXACT=S3	BM25F=S1	EAR=S2	seed=368d05f8e59c8c23
+MAP	P105	процессор xeon gold	EXACT=S2	BM25F=S3	EAR=S1	seed=b445f250dd00d69d
+MAP	P106	epyc 9654	EXACT=S1	BM25F=S3	EAR=S2	seed=da9145307300e65f
+MAP	P107	core i5 13400	EXACT=S2	BM25F=S1	EAR=S3	seed=f9730c89ae7b5119
+MAP	P108	cpu amd ryzen 5	EXACT=S1	BM25F=S2	EAR=S3	seed=c75dee92ff7dc6ab
+MAP	P109	intel xeon	EXACT=S1	BM25F=S2	EAR=S3	seed=4818dd64a217389e
+MAP	P110	amd ryzen	EXACT=S2	BM25F=S1	EAR=S3	seed=69a9c8648f3cf4d2
+MAP	P111	ибп apc 2200	EXACT=S1	BM25F=S2	EAR=S3	seed=71aac24a8cb194aa
+MAP	P112	ups 1500va	EXACT=S2	BM25F=S3	EAR=S1	seed=f975b5d6e2685ed5
+MAP	P113	ippon ибп	EXACT=S1	BM25F=S2	EAR=S3	seed=e0294e025634d080
+MAP	P114	монитор aoc 27	EXACT=S1	BM25F=S2	EAR=S3	seed=a957e24b378381c5
+MAP	P115	монитор до 15000	EXACT=S2	BM25F=S1	EAR=S3	seed=ec326c1af40d7a01
+MAP	P116	принтер hp	EXACT=S2	BM25F=S3	EAR=S1	seed=977dcb612b558c10
+MAP	P117	печатка canon	EXACT=S2	BM25F=S1	EAR=S3	seed=7e4902d765b70a80
+MAP	P118	ghbynth	EXACT=S2	BM25F=S1	EAR=S3	seed=f8784bd4cb74fec2
+MAP	P119	принтер кенон	EXACT=S1	BM25F=S3	EAR=S2	seed=509aa808a2cd41df
+MAP	P120	canon i sensys	EXACT=S2	BM25F=S1	EAR=S3	seed=35c9f41cc947a0c7
+MAP	P121	5252B004	EXACT=S2	BM25F=S1	EAR=S3	seed=c042b555890c665e
+MAP	P122	мфу canon	EXACT=S2	BM25F=S3	EAR=S1	seed=edcb7d55a0016b56
+MAP	P123	принтер до 25000	EXACT=S1	BM25F=S3	EAR=S2	seed=487febcc1e541d75
+MAP	P124	принтер без hp	EXACT=S3	BM25F=S2	EAR=S1	seed=bbe2a1e6f1479bd1
+MAP	P125	тонер hp	EXACT=S2	BM25F=S1	EAR=S3	seed=849680881ffde93a
+MAP	P126	картридж canon	EXACT=S1	BM25F=S3	EAR=S2	seed=3daa034221cc7624
+MAP	P127	CF232A	EXACT=S1	BM25F=S2	EAR=S3	seed=cfb42753e698f3ef
+MAP	P128	фотобарабан до 15000	EXACT=S1	BM25F=S2	EAR=S3	seed=26d6fc9d8c971b92
+MAP	P129	лазерный принтер	EXACT=S2	BM25F=S1	EAR=S3	seed=ce1a718f99d64fa2
+MAP	P130	батарея для ибп apc	EXACT=S2	BM25F=S1	EAR=S3	seed=bd29781a0f43c4d1
+MAP	P131	rbc23	EXACT=S1	BM25F=S2	EAR=S3	seed=382dc865f752fde8
+MAP	P132	аккумулятор для ups	EXACT=S3	BM25F=S2	EAR=S1	seed=7d9d8e879cdf2aa6
+MAP	P133	батарея apc до 20000	EXACT=S1	BM25F=S3	EAR=S2	seed=ce1520f4f8d536b6
+MAP	P134	сменная батарея без apc	EXACT=S1	BM25F=S3	EAR=S2	seed=5205acc7870cc55c
+MAP	P135	ip камера	EXACT=S2	BM25F=S1	EAR=S3	seed=137961d0b910fa3d
+MAP	P136	камера tapo	EXACT=S2	BM25F=S3	EAR=S1	seed=7d4f7f367a4430e4
+MAP	P137	видеодомофон hikvision	EXACT=S2	BM25F=S1	EAR=S3	seed=2e569a8570cba993
+MAP	P138	камера до 4000	EXACT=S2	BM25F=S1	EAR=S3	seed=4dcf2f2a88a0e5ba
+MAP	P139	камера без hikvision	EXACT=S1	BM25F=S2	EAR=S3	seed=9adceb1333a87af7
+MAP	P140	Tapo C210	EXACT=S1	BM25F=S2	EAR=S3	seed=4b9913b437b354a8
+MAP	P141	rfvthf	EXACT=S1	BM25F=S3	EAR=S2	seed=73a38844d517e5ec
+MAP	P142	камерка	EXACT=S1	BM25F=S2	EAR=S3	seed=e3bb431fb2b20186
+MAP	P143	domofon	EXACT=S2	BM25F=S1	EAR=S3	seed=b273ebde477dc056
+MAP	P144	ip video camera	EXACT=S1	BM25F=S3	EAR=S2	seed=17628fa3dee06607
+MAP	P145	сетевое хранилище	EXACT=S3	BM25F=S1	EAR=S2	seed=8186286b4784121c
+MAP	P146	nas synology	EXACT=S2	BM25F=S3	EAR=S1	seed=49dd4ae4f259abb8
+MAP	P147	qnap ts 464	EXACT=S2	BM25F=S3	EAR=S1	seed=1acc1b2dca0a2187
+MAP	P148	RS1221+	EXACT=S1	BM25F=S3	EAR=S2	seed=3f5f8e382f854f38
+MAP	P149	хранилище до 200000	EXACT=S3	BM25F=S1	EAR=S2	seed=41b8a38141b0a95c
+MAP	P150	nas без synology	EXACT=S3	BM25F=S1	EAR=S2	seed=d6d5e62000434069
+MAP	P151	сетевой диск	EXACT=S2	BM25F=S3	EAR=S1	seed=00c133f93fc98cac
+MAP	P152	asustor nas	EXACT=S1	BM25F=S3	EAR=S2	seed=51089c3291c53755
+MAP	P153	наушники sennheiser	EXACT=S1	BM25F=S3	EAR=S2	seed=be6b031368647b5b
+MAP	P154	гарнитура logitech	EXACT=S1	BM25F=S3	EAR=S2	seed=372e99825e6df6f8
+MAP	P155	вебкамера logitech	EXACT=S1	BM25F=S3	EAR=S2	seed=1ad73f3a7ae40b19
+MAP	P156	микрофон logitech	EXACT=S3	BM25F=S2	EAR=S1	seed=b359736e4d76e270
+MAP	P157	геймпад defender	EXACT=S3	BM25F=S2	EAR=S1	seed=7f6b8c8422049f11
+MAP	P158	гарнитура до 8000	EXACT=S1	BM25F=S2	EAR=S3	seed=7cc176181ab9c52f
+MAP	P159	наушники без logitech	EXACT=S3	BM25F=S2	EAR=S1	seed=756b3e57f4619675
+MAP	P160	A4TECH G500	EXACT=S1	BM25F=S2	EAR=S3	seed=648246e8d185bfe9
+MAP	P161	web camera	EXACT=S2	BM25F=S1	EAR=S3	seed=96d077e99881cdb5
+MAP	P162	внешний диск adata	EXACT=S2	BM25F=S1	EAR=S3	seed=2b32b546cec091b0
+MAP	P163	бокс для диска	EXACT=S2	BM25F=S3	EAR=S1	seed=1b0d11242b8bc4a6
+MAP	P164	AHD650-2TU31-CBL	EXACT=S1	BM25F=S3	EAR=S2	seed=0f96c3eb48066bc0
+MAP	P165	 док станция hdd	EXACT=S3	BM25F=S2	EAR=S1	seed=927ccca53d9313d1
+MAP	P166	внешний диск до 12000	EXACT=S2	BM25F=S3	EAR=S1	seed=478287842afe096c
+MAP	P167	камера без tp-link	EXACT=S2	BM25F=S1	EAR=S3	seed=d3b6bd152e4f94f8
+MAP	P168	дрель makita	EXACT=S1	BM25F=S2	EAR=S3	seed=3cb62f77e07592dd
+MAP	P169	шуруповерт makita	EXACT=S1	BM25F=S2	EAR=S3	seed=0af1aefd655e6c97
+MAP	P170	перфоратор ресанта	EXACT=S1	BM25F=S2	EAR=S3	seed=4c22fa99fb540dc9
+MAP	P171	болгарка makita	EXACT=S2	BM25F=S1	EAR=S3	seed=cdede2f0340c43d1
+MAP	P172	HS7600	EXACT=S2	BM25F=S3	EAR=S1	seed=76ae007b775b972c
+MAP	P173	дрель до 15000	EXACT=S3	BM25F=S1	EAR=S2	seed=964168374c432ed0
+MAP	P174	дрель без makita	EXACT=S1	BM25F=S2	EAR=S3	seed=fb3dde164e1df820
+MAP	P175	drel makita	EXACT=S1	BM25F=S3	EAR=S2	seed=3bb7563982023616
+MAP	P176	кресло офисное	EXACT=S2	BM25F=S1	EAR=S3	seed=32e750a45e5f6756
+MAP	P177	кресло бюрократ	EXACT=S2	BM25F=S1	EAR=S3	seed=a5ed5b6e718d6546
+MAP	P178	кресло руководителя	EXACT=S2	BM25F=S1	EAR=S3	seed=419af7f20d50ca7d
+MAP	P179	CH-300/BLACK	EXACT=S2	BM25F=S3	EAR=S1	seed=24c2e976227a88eb
+MAP	P180	кресло до 10000	EXACT=S1	BM25F=S2	EAR=S3	seed=b012a70e4c77da58
+MAP	P181	кресло без подголовника	EXACT=S1	BM25F=S2	EAR=S3	seed=9eaa26d828ceb3aa
+MAP	P182	kr eslo	EXACT=S2	BM25F=S3	EAR=S1	seed=bb6ee3a26f840b1c
+MAP	P183	гис конструктор	EXACT=S3	BM25F=S2	EAR=S1	seed=4ed68a6d06c6b682
+MAP	P184	панорама gis toolkit	EXACT=S2	BM25F=S1	EAR=S3	seed=bd9e5665cf1c5a4e
+MAP	P185	1103	EXACT=S3	BM25F=S2	EAR=S1	seed=46d64abcb8977ff3
+MAP	P186	панорама	EXACT=S2	BM25F=S3	EAR=S1	seed=3ceda7bce551f2d5
+MAP	P187	карты gis	EXACT=S3	BM25F=S2	EAR=S1	seed=1c57442cdc0a3e91
+MAP	P188	инструментарий разработчика	EXACT=S1	BM25F=S3	EAR=S2	seed=85db54f223422625
+MAP	P189	diffdog	EXACT=S1	BM25F=S2	EAR=S3	seed=23c1c8b41a323289
+MAP	P190	altova diffdog	EXACT=S2	BM25F=S1	EAR=S3	seed=298648c322794d22
+MAP	P191	DE+M1-I001	EXACT=S3	BM25F=S1	EAR=S2	seed=3ec23c01f1cf9973
+MAP	P192	последовательный порт компонент	EXACT=S3	BM25F=S1	EAR=S2	seed=6f03d0dae341af4f
+MAP	P193	difdog	EXACT=S1	BM25F=S2	EAR=S3	seed=8b0763d293c2f603
+MAP	P194	diff	EXACT=S2	BM25F=S3	EAR=S1	seed=99b3892b12163d6b
+MAP	P195	powernurbs	EXACT=S1	BM25F=S2	EAR=S3	seed=2b4cccb8ee762f2d
+MAP	P196	power solids	EXACT=S1	BM25F=S3	EAR=S2	seed=696e065ee435ece3
+MAP	P197	rhino to max	EXACT=S3	BM25F=S1	EAR=S2	seed=ff97b1b29aae5875
+MAP	P198	32372	EXACT=S1	BM25F=S2	EAR=S3	seed=3116db88a4760639
+MAP	P199	power	EXACT=S2	BM25F=S3	EAR=S1	seed=beb69e79cfa399d7
+MAP	P200	ntfs for mac	EXACT=S1	BM25F=S2	EAR=S3	seed=bcbfca7aaffebcc9
+MAP	P201	paragon hfs	EXACT=S1	BM25F=S3	EAR=S2	seed=8bcf7ada3019eb57
+MAP	P202	ntfs linux	EXACT=S3	BM25F=S2	EAR=S1	seed=112bb3488a747a7f
+MAP	P203	PCJ-41715-BSE	EXACT=S3	BM25F=S1	EAR=S2	seed=9e00c31ac72d33ab
+MAP	P204	sql backup	EXACT=S2	BM25F=S1	EAR=S3	seed=3366381e893e4cc6
+MAP	P205	wine etersoft	EXACT=S3	BM25F=S2	EAR=S1	seed=4f63a4d178af563b
+MAP	P206	вине етерсофт	EXACT=S3	BM25F=S1	EAR=S2	seed=94fd469262ea8df0
+MAP	P207	48124	EXACT=S3	BM25F=S2	EAR=S1	seed=0310d2081018f567
+MAP	P208	монитор последовательного порта	EXACT=S1	BM25F=S2	EAR=S3	seed=4095afd758a8e3df
+MAP	P209	wine до 5000	EXACT=S2	BM25F=S3	EAR=S1	seed=475c7949c8cee1ea
+MAP	P210	программа без wine	EXACT=S2	BM25F=S3	EAR=S1	seed=4203c4d780461680
+MAP	P211	cineplay	EXACT=S1	BM25F=S2	EAR=S3	seed=b35f138e040fdebb
+MAP	P212	pro media tools	EXACT=S3	BM25F=S2	EAR=S1	seed=896d01f012620d16
+MAP	P213	100751	EXACT=S1	BM25F=S3	EAR=S2	seed=7826fa56cc221f16
+MAP	P214	ceneplay	EXACT=S2	BM25F=S1	EAR=S3	seed=e0bd9d1df23024c7
+MAP	P215	navicat cloud	EXACT=S1	BM25F=S3	EAR=S2	seed=d396f9a484fee5cb
+MAP	P216	redhelper	EXACT=S2	BM25F=S3	EAR=S1	seed=9349d8676d4befa5
+MAP	P217	zoho manageengine	EXACT=S3	BM25F=S2	EAR=S1	seed=8a4f411a330885ad
+MAP	P218	NCPP1Y	EXACT=S3	BM25F=S2	EAR=S1	seed=04e4454d401439b5
+MAP	P219	redhelper до 6000	EXACT=S1	BM25F=S2	EAR=S3	seed=6ea93153f6192f19
+MAP	P220	облачная безопасность	EXACT=S1	BM25F=S2	EAR=S3	seed=a9741ccad38d8e72
+MAP	P221	навител	EXACT=S1	BM25F=S2	EAR=S3	seed=351b118853255bac
+MAP	P222	карты europa	EXACT=S2	BM25F=S1	EAR=S3	seed=464b3397fb400874
+MAP	P223	39331	EXACT=S2	BM25F=S3	EAR=S1	seed=14a86f6d6de42f5b
+MAP	P224	навигатор россия	EXACT=S3	BM25F=S1	EAR=S2	seed=280f5eab5b91cb85
+MAP	P225	навител до 1100	EXACT=S2	BM25F=S3	EAR=S1	seed=4fb2c12ea238a7d8
+MAP	P226	карты без навител	EXACT=S3	BM25F=S2	EAR=S1	seed=5ab0781c5bd3d363
+MAP	P227	нейросеть лика	EXACT=S3	BM25F=S2	EAR=S1	seed=13d5e8cea68de254
+MAP	P228	voicelab	EXACT=S2	BM25F=S1	EAR=S3	seed=1d410e7fdd5c7e09
+MAP	P229	scout argument	EXACT=S1	BM25F=S3	EAR=S2	seed=f5b3dae5b279ae0d
+MAP	P230	538541	EXACT=S2	BM25F=S3	EAR=S1	seed=79312fdbe9b60f48
+MAP	P231	лика	EXACT=S3	BM25F=S2	EAR=S1	seed=93ef903cf4e5d623
+MAP	P232	радиотелефон panasonic	EXACT=S1	BM25F=S2	EAR=S3	seed=abf8ce40889a560f
+MAP	P233	voip шлюз d-link	EXACT=S2	BM25F=S3	EAR=S1	seed=71bb7ce3814bbbcf
+MAP	P234	KX-TG1611RUF	EXACT=S3	BM25F=S1	EAR=S2	seed=de8d7fa267d934ff
+MAP	P235	телефон с двумя трубками	EXACT=S2	BM25F=S3	EAR=S1	seed=2ff6cc9513f98dd3
+MAP	P236	радиотелефон до 4000	EXACT=S2	BM25F=S1	EAR=S3	seed=fea0eae6aad9b7ab
+MAP	P237	телефон без panasonic	EXACT=S2	BM25F=S3	EAR=S1	seed=e34d7a958a3c035f
+MAP	P238	пластик для 3d принтера	EXACT=S3	BM25F=S2	EAR=S1	seed=5d593d1715d8a729
+MAP	P239	сопло picaso	EXACT=S1	BM25F=S3	EAR=S2	seed=cd61709499f1a55d
+MAP	P240	стекло для платформы	EXACT=S3	BM25F=S1	EAR=S2	seed=b389ba6bfc225d0d
+MAP	P241	PICASO PLA	EXACT=S2	BM25F=S3	EAR=S1	seed=9c50e0527946e61e
+MAP	P242	abs пластик	EXACT=S2	BM25F=S1	EAR=S3	seed=11081b4870ed180f
+MAP	P243	usb концентратор	EXACT=S1	BM25F=S2	EAR=S3	seed=d77cfe21c32bf5a4
+MAP	P244	hub tp link	EXACT=S3	BM25F=S2	EAR=S1	seed=09941daf74f03021
+MAP	P245	UH700	EXACT=S3	BM25F=S1	EAR=S2	seed=2a60f7364b552ae4
+MAP	P246	подставка buro	EXACT=S2	BM25F=S3	EAR=S1	seed=5920d2c77eb8e2c2
+MAP	P247	usb hub до 500	EXACT=S1	BM25F=S3	EAR=S2	seed=8e3601b5c9892c26
+MAP	P248	концентратор без tp link	EXACT=S3	BM25F=S2	EAR=S1	seed=4d682c53c15e0ec1
+MAP	P249	моноблок	EXACT=S1	BM25F=S2	EAR=S3	seed=c74de3457c3b1649
+MAP	P250	минипк	EXACT=S1	BM25F=S3	EAR=S2	seed=2c24f35729376478
+MAP	P251	моноблок digma	EXACT=S2	BM25F=S3	EAR=S1	seed=bcf2213e169e0023
+MAP	P252	IFNTP3Q32	EXACT=S1	BM25F=S3	EAR=S2	seed=41fddf62a6855854
+MAP	P253	моноблок до 60000	EXACT=S3	BM25F=S2	EAR=S1	seed=cfa4e1cd9ea808ad
+MAP	P254	моноблок без lenovo	EXACT=S1	BM25F=S3	EAR=S2	seed=207496313a79896d
+MAP	P255	monoblock	EXACT=S2	BM25F=S1	EAR=S3	seed=20290a828b44f83e
+MAP	P256	все в одном компьютер	EXACT=S3	BM25F=S1	EAR=S2	seed=d9242e005a71c8ee
+MAP	P257	блок питания accord	EXACT=S2	BM25F=S3	EAR=S1	seed=b815204a9f1e55e1
+MAP	P258	видеокарта asus	EXACT=S3	BM25F=S1	EAR=S2	seed=d060955bec4dbdd7
+MAP	P259	GT1030-SL-2G-BRK	EXACT=S3	BM25F=S1	EAR=S2	seed=e5e9a526f6954411
+MAP	P260	видеокарта до 12000	EXACT=S2	BM25F=S3	EAR=S1	seed=bf44940b02f61e74
+MAP	P261	блок питания 500w	EXACT=S2	BM25F=S3	EAR=S1	seed=4f9b418a9959d7b5
+MAP	P262	блок питания без accord	EXACT=S3	BM25F=S1	EAR=S2	seed=fafd3d0a307ae142
+MAP	P263	spire xls	EXACT=S2	BM25F=S3	EAR=S1	seed=4ca3a3a51cc8aad4
+MAP	P264	e iceblue	EXACT=S3	BM25F=S2	EAR=S1	seed=281ad05b5f4e8f32
+MAP	P265	300448678	EXACT=S2	BM25F=S3	EAR=S1	seed=670ef2abc13ad8ce
+MAP	P266	spire spreadsheet	EXACT=S3	BM25F=S1	EAR=S2	seed=4284ff04ae7d09eb
+MAP	P267	вккб	EXACT=S1	BM25F=S2	EAR=S3	seed=fa76f0ad912bbccd
+MAP	P268	коробочная версия максимум	EXACT=S3	BM25F=S1	EAR=S2	seed=4dcb8fec108f1b17
+MAP	P269	БК-М1-ИНД	EXACT=S3	BM25F=S2	EAR=S1	seed=d276c79c94dbcb53
+MAP	P270	удаленный доступ tektonit	EXACT=S1	BM25F=S3	EAR=S2	seed=cabf44c60a594583
+MAP	P271	RMS 7.1	EXACT=S3	BM25F=S1	EAR=S2	seed=eed39706001c12a4
+MAP	P272	173820	EXACT=S1	BM25F=S3	EAR=S2	seed=4f3cdfa221ea3e89
+MAP	P273	удаленка	EXACT=S3	BM25F=S1	EAR=S2	seed=1a4a60cddb819037
+MAP	P274	сканер штрихкодов	EXACT=S3	BM25F=S1	EAR=S2	seed=e4eeb0e8093d2a9c
+MAP	P275	skanner	EXACT=S2	BM25F=S3	EAR=S1	seed=7e663b8c21bd93fc
+MAP	P276	DS2208-SR7U2100AZW	EXACT=S1	BM25F=S3	EAR=S2	seed=48f6a69dd3247d18
+MAP	P277	счетчик банкнот	EXACT=S2	BM25F=S1	EAR=S3	seed=b9598e86600a68d6
+MAP	P278	сканер без zebra	EXACT=S3	BM25F=S2	EAR=S1	seed=a8be6e146fb15f80
+MAP	P279	чековый принтер	EXACT=S1	BM25F=S2	EAR=S3	seed=0443d58a4067bac6
+MAP	P280	кулинарные рецепты	EXACT=S2	BM25F=S3	EAR=S1	seed=d7069118f1a971a1
+MAP	P281	библиотека риск менеджмента	EXACT=S1	BM25F=S2	EAR=S3	seed=ee5293717e6ed5f8
+MAP	P282	crfyth	EXACT=S3	BM25F=S1	EAR=S2	seed=5edc13bce62b3e04
+MAP	P283	lhtkm	EXACT=S1	BM25F=S2	EAR=S3	seed=082facfc8de52b4a
+MAP	P284	vjyj,kjr	EXACT=S1	BM25F=S3	EAR=S2	seed=0ce10e945848380e
+MAP	P285	ufhybnehf	EXACT=S1	BM25F=S3	EAR=S2	seed=ffd6204fa577e95f
+MAP	P286	[hfybkbot	EXACT=S1	BM25F=S2	EAR=S3	seed=d2694c3abb02db5c
+
+POOL MASK ORDER (operator only)
+DETAIL	P001	серверы	masked_system_order=S1,S2,S3
+DETAIL	P002	сервак депо	masked_system_order=S1,S3,S2
+DETAIL	P003	серверр	masked_system_order=S2,S3,S1
+DETAIL	P004	serwer	masked_system_order=S3,S1,S2
+DETAIL	P005	rack сервер supermicro	masked_system_order=S1,S2,S3
+DETAIL	P006	сервер depo storm	masked_system_order=S2,S3,S1
+DETAIL	P007	сервер inferit	masked_system_order=S3,S1,S2
+DETAIL	P008	supermicro 621p	masked_system_order=S1,S2,S3
+DETAIL	P009	supermicro SYS-621P-TRT	masked_system_order=S2,S1,S3
+DETAIL	P010	sys 621p tr	masked_system_order=S1,S2,S3
+DETAIL	P011	сервер до 1100000	masked_system_order=S1,S3,S2
+DETAIL	P012	сервер без DEPO	masked_system_order=S3,S1,S2
+DETAIL	P013	серверная платформа asus	masked_system_order=S3,S2,S1
+DETAIL	P014	шасси supermicro 2u	masked_system_order=S1,S2,S3
+DETAIL	P015	микросервер depo	masked_system_order=S3,S1,S2
+DETAIL	P016	стойка серверная 42u	masked_system_order=S1,S2,S3
+DETAIL	P017	серверное железо	masked_system_order=S2,S1,S3
+DETAIL	P018	комплектующие для сервера	masked_system_order=S1,S3,S2
+DETAIL	P019	вентилятор для сервера	masked_system_order=S1,S3,S2
+DETAIL	P020	серверные опции dell	masked_system_order=S1,S3,S2
+DETAIL	P021	supermicro шасси 4u	masked_system_order=S3,S2,S1
+DETAIL	P022	оперативная память	masked_system_order=S2,S3,S1
+DETAIL	P023	оперативка кингстон	masked_system_order=S2,S3,S1
+DETAIL	P024	gfvznm	masked_system_order=S1,S2,S3
+DETAIL	P025	память кингстон ddr4	masked_system_order=S3,S1,S2
+DETAIL	P026	ddr5 16gb	masked_system_order=S2,S1,S3
+DETAIL	P027	kingston fury 32gb	masked_system_order=S1,S3,S2
+DETAIL	P028	KVR32N22D8/16	masked_system_order=S1,S2,S3
+DETAIL	P029	память до 5000	masked_system_order=S2,S1,S3
+DETAIL	P030	оперативка для ноутбука ddr4	masked_system_order=S3,S1,S2
+DETAIL	P031	память ddr3 8gb	masked_system_order=S2,S3,S1
+DETAIL	P032	патриот ддр4 32	masked_system_order=S2,S3,S1
+DETAIL	P033	оперативная память без kingston	masked_system_order=S2,S3,S1
+DETAIL	P034	оперативка для сервера	masked_system_order=S2,S3,S1
+DETAIL	P035	серверная память ddr5 64gb	masked_system_order=S2,S3,S1
+DETAIL	P036	ноутбук	masked_system_order=S1,S3,S2
+DETAIL	P037	ноутбук леново	masked_system_order=S1,S3,S2
+DETAIL	P038	ноутбук thinkbook	masked_system_order=S3,S2,S1
+DETAIL	P039	ноутбук asus	masked_system_order=S2,S1,S3
+DETAIL	P040	yjene,er	masked_system_order=S1,S2,S3
+DETAIL	P041	ноут	masked_system_order=S2,S3,S1
+DETAIL	P042	ноутбук core i5	masked_system_order=S3,S1,S2
+DETAIL	P043	ноутбук до 100000	masked_system_order=S2,S1,S3
+DETAIL	P044	ноутбук без asus	masked_system_order=S1,S2,S3
+DETAIL	P045	8Z4M8AV	masked_system_order=S2,S3,S1
+DETAIL	P046	hp probook 440	masked_system_order=S2,S3,S1
+DETAIL	P047	ноутбук асер аспайр	masked_system_order=S1,S2,S3
+DETAIL	P048	ноутбук ryzen 7	masked_system_order=S1,S2,S3
+DETAIL	P049	коммутатор	masked_system_order=S3,S2,S1
+DETAIL	P050	коммутатор tp-link	masked_system_order=S3,S2,S1
+DETAIL	P051	rjvvenfnjh	masked_system_order=S3,S1,S2
+DETAIL	P052	tp link гигабитный коммутатор	masked_system_order=S2,S1,S3
+DETAIL	P053	TL-SF1005D	masked_system_order=S1,S2,S3
+DETAIL	P054	wifi роутер	masked_system_order=S3,S2,S1
+DETAIL	P055	микротик роутер	masked_system_order=S2,S3,S1
+DETAIL	P056	hjenth	masked_system_order=S3,S2,S1
+DETAIL	P057	роутер до 2000	masked_system_order=S2,S1,S3
+DETAIL	P058	точка доступа tp-link	masked_system_order=S1,S3,S2
+DETAIL	P059	коммутатор без d-link	masked_system_order=S3,S2,S1
+DETAIL	P060	сетевая карта 10g	masked_system_order=S1,S2,S3
+DETAIL	P061	межсетевой экран	masked_system_order=S1,S3,S2
+DETAIL	P062	точки доступа вайфай	masked_system_order=S2,S3,S1
+DETAIL	P063	антивирус	masked_system_order=S1,S3,S2
+DETAIL	P064	антивирус касперского	masked_system_order=S1,S3,S2
+DETAIL	P065	fynbdbhec	masked_system_order=S2,S3,S1
+DETAIL	P066	антивирус для дома	masked_system_order=S2,S1,S3
+DETAIL	P067	dr.web katana	masked_system_order=S2,S3,S1
+DETAIL	P068	Kaspersky Endpoint Security	masked_system_order=S2,S3,S1
+DETAIL	P069	антивирус до 2000	masked_system_order=S2,S1,S3
+DETAIL	P070	антивирус без dr.web	masked_system_order=S2,S3,S1
+DETAIL	P071	касперски ендпоинт	masked_system_order=S2,S1,S3
+DETAIL	P072	KL4867RAKFS	masked_system_order=S2,S1,S3
+DETAIL	P073	антивирус для малого бизнеса	masked_system_order=S1,S3,S2
+DETAIL	P074	касперски	masked_system_order=S3,S2,S1
+DETAIL	P075	антивирусная защита для сервера	masked_system_order=S1,S2,S3
+DETAIL	P076	1с	masked_system_order=S1,S3,S2
+DETAIL	P077	1с управление автотранспортом	masked_system_order=S3,S1,S2
+DETAIL	P078	1с usb лицензия	masked_system_order=S1,S2,S3
+DETAIL	P079	1с на 10 рабочих мест	masked_system_order=S3,S1,S2
+DETAIL	P080	1с битрикс	masked_system_order=S2,S3,S1
+DETAIL	P081	1s управление автотранспортом	masked_system_order=S2,S3,S1
+DETAIL	P082	1с транспорт	masked_system_order=S2,S3,S1
+DETAIL	P083	лицензия 1с на 1 рабочее место	masked_system_order=S2,S1,S3
+DETAIL	P084	windows 11 pro	masked_system_order=S1,S3,S2
+DETAIL	P085	windows 11 home	masked_system_order=S1,S3,S2
+DETAIL	P086	wins 11	masked_system_order=S3,S2,S1
+DETAIL	P087	office 2024	masked_system_order=S1,S2,S3
+DETAIL	P088	microsoft 365 для бизнеса	masked_system_order=S1,S3,S2
+DETAIL	P089	office до 50000	masked_system_order=S1,S2,S3
+DETAIL	P090	mc office 2024	masked_system_order=S3,S1,S2
+DETAIL	P091	финридер	masked_system_order=S1,S2,S3
+DETAIL	P092	finereader 15	masked_system_order=S1,S2,S3
+DETAIL	P093	по для резервного копирования	masked_system_order=S1,S3,S2
+DETAIL	P094	кибер бекап	masked_system_order=S3,S1,S2
+DETAIL	P095	handy backup	masked_system_order=S2,S3,S1
+DETAIL	P096	резервная копия сервера	masked_system_order=S3,S1,S2
+DETAIL	P097	роса виртуализация	masked_system_order=S1,S3,S2
+DETAIL	P098	аналог вмware	masked_system_order=S2,S3,S1
+DETAIL	P099	ред софт	masked_system_order=S3,S1,S2
+DETAIL	P100	по для sql server	masked_system_order=S1,S2,S3
+DETAIL	P101	ssd 1tb	masked_system_order=S2,S3,S1
+DETAIL	P102	кингстон a400	masked_system_order=S3,S1,S2
+DETAIL	P103	nvme m.2	masked_system_order=S1,S2,S3
+DETAIL	P104	ssd до 5000	masked_system_order=S3,S1,S2
+DETAIL	P105	процессор xeon gold	masked_system_order=S2,S3,S1
+DETAIL	P106	epyc 9654	masked_system_order=S1,S3,S2
+DETAIL	P107	core i5 13400	masked_system_order=S2,S1,S3
+DETAIL	P108	cpu amd ryzen 5	masked_system_order=S1,S2,S3
+DETAIL	P109	intel xeon	masked_system_order=S1,S2,S3
+DETAIL	P110	amd ryzen	masked_system_order=S2,S1,S3
+DETAIL	P111	ибп apc 2200	masked_system_order=S1,S2,S3
+DETAIL	P112	ups 1500va	masked_system_order=S2,S3,S1
+DETAIL	P113	ippon ибп	masked_system_order=S1,S2,S3
+DETAIL	P114	монитор aoc 27	masked_system_order=S1,S2,S3
+DETAIL	P115	монитор до 15000	masked_system_order=S2,S1,S3
+DETAIL	P116	принтер hp	masked_system_order=S2,S3,S1
+DETAIL	P117	печатка canon	masked_system_order=S2,S1,S3
+DETAIL	P118	ghbynth	masked_system_order=S2,S1,S3
+DETAIL	P119	принтер кенон	masked_system_order=S1,S3,S2
+DETAIL	P120	canon i sensys	masked_system_order=S2,S1,S3
+DETAIL	P121	5252B004	masked_system_order=S2,S1,S3
+DETAIL	P122	мфу canon	masked_system_order=S2,S3,S1
+DETAIL	P123	принтер до 25000	masked_system_order=S1,S3,S2
+DETAIL	P124	принтер без hp	masked_system_order=S3,S2,S1
+DETAIL	P125	тонер hp	masked_system_order=S2,S1,S3
+DETAIL	P126	картридж canon	masked_system_order=S1,S3,S2
+DETAIL	P127	CF232A	masked_system_order=S1,S2,S3
+DETAIL	P128	фотобарабан до 15000	masked_system_order=S1,S2,S3
+DETAIL	P129	лазерный принтер	masked_system_order=S2,S1,S3
+DETAIL	P130	батарея для ибп apc	masked_system_order=S2,S1,S3
+DETAIL	P131	rbc23	masked_system_order=S1,S2,S3
+DETAIL	P132	аккумулятор для ups	masked_system_order=S3,S2,S1
+DETAIL	P133	батарея apc до 20000	masked_system_order=S1,S3,S2
+DETAIL	P134	сменная батарея без apc	masked_system_order=S1,S3,S2
+DETAIL	P135	ip камера	masked_system_order=S2,S1,S3
+DETAIL	P136	камера tapo	masked_system_order=S2,S3,S1
+DETAIL	P137	видеодомофон hikvision	masked_system_order=S2,S1,S3
+DETAIL	P138	камера до 4000	masked_system_order=S2,S1,S3
+DETAIL	P139	камера без hikvision	masked_system_order=S1,S2,S3
+DETAIL	P140	Tapo C210	masked_system_order=S1,S2,S3
+DETAIL	P141	rfvthf	masked_system_order=S1,S3,S2
+DETAIL	P142	камерка	masked_system_order=S1,S2,S3
+DETAIL	P143	domofon	masked_system_order=S2,S1,S3
+DETAIL	P144	ip video camera	masked_system_order=S1,S3,S2
+DETAIL	P145	сетевое хранилище	masked_system_order=S3,S1,S2
+DETAIL	P146	nas synology	masked_system_order=S2,S3,S1
+DETAIL	P147	qnap ts 464	masked_system_order=S2,S3,S1
+DETAIL	P148	RS1221+	masked_system_order=S1,S3,S2
+DETAIL	P149	хранилище до 200000	masked_system_order=S3,S1,S2
+DETAIL	P150	nas без synology	masked_system_order=S3,S1,S2
+DETAIL	P151	сетевой диск	masked_system_order=S2,S3,S1
+DETAIL	P152	asustor nas	masked_system_order=S1,S3,S2
+DETAIL	P153	наушники sennheiser	masked_system_order=S1,S3,S2
+DETAIL	P154	гарнитура logitech	masked_system_order=S1,S3,S2
+DETAIL	P155	вебкамера logitech	masked_system_order=S1,S3,S2
+DETAIL	P156	микрофон logitech	masked_system_order=S3,S2,S1
+DETAIL	P157	геймпад defender	masked_system_order=S3,S2,S1
+DETAIL	P158	гарнитура до 8000	masked_system_order=S1,S2,S3
+DETAIL	P159	наушники без logitech	masked_system_order=S3,S2,S1
+DETAIL	P160	A4TECH G500	masked_system_order=S1,S2,S3
+DETAIL	P161	web camera	masked_system_order=S2,S1,S3
+DETAIL	P162	внешний диск adata	masked_system_order=S2,S1,S3
+DETAIL	P163	бокс для диска	masked_system_order=S2,S3,S1
+DETAIL	P164	AHD650-2TU31-CBL	masked_system_order=S1,S3,S2
+DETAIL	P165	 док станция hdd	masked_system_order=S3,S2,S1
+DETAIL	P166	внешний диск до 12000	masked_system_order=S2,S3,S1
+DETAIL	P167	камера без tp-link	masked_system_order=S2,S1,S3
+DETAIL	P168	дрель makita	masked_system_order=S1,S2,S3
+DETAIL	P169	шуруповерт makita	masked_system_order=S1,S2,S3
+DETAIL	P170	перфоратор ресанта	masked_system_order=S1,S2,S3
+DETAIL	P171	болгарка makita	masked_system_order=S2,S1,S3
+DETAIL	P172	HS7600	masked_system_order=S2,S3,S1
+DETAIL	P173	дрель до 15000	masked_system_order=S3,S1,S2
+DETAIL	P174	дрель без makita	masked_system_order=S1,S2,S3
+DETAIL	P175	drel makita	masked_system_order=S1,S3,S2
+DETAIL	P176	кресло офисное	masked_system_order=S2,S1,S3
+DETAIL	P177	кресло бюрократ	masked_system_order=S2,S1,S3
+DETAIL	P178	кресло руководителя	masked_system_order=S2,S1,S3
+DETAIL	P179	CH-300/BLACK	masked_system_order=S2,S3,S1
+DETAIL	P180	кресло до 10000	masked_system_order=S1,S2,S3
+DETAIL	P181	кресло без подголовника	masked_system_order=S1,S2,S3
+DETAIL	P182	kr eslo	masked_system_order=S2,S3,S1
+DETAIL	P183	гис конструктор	masked_system_order=S3,S2,S1
+DETAIL	P184	панорама gis toolkit	masked_system_order=S2,S1,S3
+DETAIL	P185	1103	masked_system_order=S3,S2,S1
+DETAIL	P186	панорама	masked_system_order=S2,S3,S1
+DETAIL	P187	карты gis	masked_system_order=S3,S2,S1
+DETAIL	P188	инструментарий разработчика	masked_system_order=S1,S3,S2
+DETAIL	P189	diffdog	masked_system_order=S1,S2,S3
+DETAIL	P190	altova diffdog	masked_system_order=S2,S1,S3
+DETAIL	P191	DE+M1-I001	masked_system_order=S3,S1,S2
+DETAIL	P192	последовательный порт компонент	masked_system_order=S3,S1,S2
+DETAIL	P193	difdog	masked_system_order=S1,S2,S3
+DETAIL	P194	diff	masked_system_order=S2,S3,S1
+DETAIL	P195	powernurbs	masked_system_order=S1,S2,S3
+DETAIL	P196	power solids	masked_system_order=S1,S3,S2
+DETAIL	P197	rhino to max	masked_system_order=S3,S1,S2
+DETAIL	P198	32372	masked_system_order=S1,S2,S3
+DETAIL	P199	power	masked_system_order=S2,S3,S1
+DETAIL	P200	ntfs for mac	masked_system_order=S1,S2,S3
+DETAIL	P201	paragon hfs	masked_system_order=S1,S3,S2
+DETAIL	P202	ntfs linux	masked_system_order=S3,S2,S1
+DETAIL	P203	PCJ-41715-BSE	masked_system_order=S3,S1,S2
+DETAIL	P204	sql backup	masked_system_order=S2,S1,S3
+DETAIL	P205	wine etersoft	masked_system_order=S3,S2,S1
+DETAIL	P206	вине етерсофт	masked_system_order=S3,S1,S2
+DETAIL	P207	48124	masked_system_order=S3,S2,S1
+DETAIL	P208	монитор последовательного порта	masked_system_order=S1,S2,S3
+DETAIL	P209	wine до 5000	masked_system_order=S2,S3,S1
+DETAIL	P210	программа без wine	masked_system_order=S2,S3,S1
+DETAIL	P211	cineplay	masked_system_order=S1,S2,S3
+DETAIL	P212	pro media tools	masked_system_order=S3,S2,S1
+DETAIL	P213	100751	masked_system_order=S1,S3,S2
+DETAIL	P214	ceneplay	masked_system_order=S2,S1,S3
+DETAIL	P215	navicat cloud	masked_system_order=S1,S3,S2
+DETAIL	P216	redhelper	masked_system_order=S2,S3,S1
+DETAIL	P217	zoho manageengine	masked_system_order=S3,S2,S1
+DETAIL	P218	NCPP1Y	masked_system_order=S3,S2,S1
+DETAIL	P219	redhelper до 6000	masked_system_order=S1,S2,S3
+DETAIL	P220	облачная безопасность	masked_system_order=S1,S2,S3
+DETAIL	P221	навител	masked_system_order=S1,S2,S3
+DETAIL	P222	карты europa	masked_system_order=S2,S1,S3
+DETAIL	P223	39331	masked_system_order=S2,S3,S1
+DETAIL	P224	навигатор россия	masked_system_order=S3,S1,S2
+DETAIL	P225	навител до 1100	masked_system_order=S2,S3,S1
+DETAIL	P226	карты без навител	masked_system_order=S3,S2,S1
+DETAIL	P227	нейросеть лика	masked_system_order=S3,S2,S1
+DETAIL	P228	voicelab	masked_system_order=S2,S1,S3
+DETAIL	P229	scout argument	masked_system_order=S1,S3,S2
+DETAIL	P230	538541	masked_system_order=S2,S3,S1
+DETAIL	P231	лика	masked_system_order=S3,S2,S1
+DETAIL	P232	радиотелефон panasonic	masked_system_order=S1,S2,S3
+DETAIL	P233	voip шлюз d-link	masked_system_order=S2,S3,S1
+DETAIL	P234	KX-TG1611RUF	masked_system_order=S3,S1,S2
+DETAIL	P235	телефон с двумя трубками	masked_system_order=S2,S3,S1
+DETAIL	P236	радиотелефон до 4000	masked_system_order=S2,S1,S3
+DETAIL	P237	телефон без panasonic	masked_system_order=S2,S3,S1
+DETAIL	P238	пластик для 3d принтера	masked_system_order=S3,S2,S1
+DETAIL	P239	сопло picaso	masked_system_order=S1,S3,S2
+DETAIL	P240	стекло для платформы	masked_system_order=S3,S1,S2
+DETAIL	P241	PICASO PLA	masked_system_order=S2,S3,S1
+DETAIL	P242	abs пластик	masked_system_order=S2,S1,S3
+DETAIL	P243	usb концентратор	masked_system_order=S1,S2,S3
+DETAIL	P244	hub tp link	masked_system_order=S3,S2,S1
+DETAIL	P245	UH700	masked_system_order=S3,S1,S2
+DETAIL	P246	подставка buro	masked_system_order=S2,S3,S1
+DETAIL	P247	usb hub до 500	masked_system_order=S1,S3,S2
+DETAIL	P248	концентратор без tp link	masked_system_order=S3,S2,S1
+DETAIL	P249	моноблок	masked_system_order=S1,S2,S3
+DETAIL	P250	минипк	masked_system_order=S1,S3,S2
+DETAIL	P251	моноблок digma	masked_system_order=S2,S3,S1
+DETAIL	P252	IFNTP3Q32	masked_system_order=S1,S3,S2
+DETAIL	P253	моноблок до 60000	masked_system_order=S3,S2,S1
+DETAIL	P254	моноблок без lenovo	masked_system_order=S1,S3,S2
+DETAIL	P255	monoblock	masked_system_order=S2,S1,S3
+DETAIL	P256	все в одном компьютер	masked_system_order=S3,S1,S2
+DETAIL	P257	блок питания accord	masked_system_order=S2,S3,S1
+DETAIL	P258	видеокарта asus	masked_system_order=S3,S1,S2
+DETAIL	P259	GT1030-SL-2G-BRK	masked_system_order=S3,S1,S2
+DETAIL	P260	видеокарта до 12000	masked_system_order=S2,S3,S1
+DETAIL	P261	блок питания 500w	masked_system_order=S2,S3,S1
+DETAIL	P262	блок питания без accord	masked_system_order=S3,S1,S2
+DETAIL	P263	spire xls	masked_system_order=S2,S3,S1
+DETAIL	P264	e iceblue	masked_system_order=S3,S2,S1
+DETAIL	P265	300448678	masked_system_order=S2,S3,S1
+DETAIL	P266	spire spreadsheet	masked_system_order=S3,S1,S2
+DETAIL	P267	вккб	masked_system_order=S1,S2,S3
+DETAIL	P268	коробочная версия максимум	masked_system_order=S3,S1,S2
+DETAIL	P269	БК-М1-ИНД	masked_system_order=S3,S2,S1
+DETAIL	P270	удаленный доступ tektonit	masked_system_order=S1,S3,S2
+DETAIL	P271	RMS 7.1	masked_system_order=S3,S1,S2
+DETAIL	P272	173820	masked_system_order=S1,S3,S2
+DETAIL	P273	удаленка	masked_system_order=S3,S1,S2
+DETAIL	P274	сканер штрихкодов	masked_system_order=S3,S1,S2
+DETAIL	P275	skanner	masked_system_order=S2,S3,S1
+DETAIL	P276	DS2208-SR7U2100AZW	masked_system_order=S1,S3,S2
+DETAIL	P277	счетчик банкнот	masked_system_order=S2,S1,S3
+DETAIL	P278	сканер без zebra	masked_system_order=S3,S2,S1
+DETAIL	P279	чековый принтер	masked_system_order=S1,S2,S3
+DETAIL	P280	кулинарные рецепты	masked_system_order=S2,S3,S1
+DETAIL	P281	библиотека риск менеджмента	masked_system_order=S1,S2,S3
+DETAIL	P282	crfyth	masked_system_order=S3,S1,S2
+DETAIL	P283	lhtkm	masked_system_order=S1,S2,S3
+DETAIL	P284	vjyj,kjr	masked_system_order=S1,S3,S2
+DETAIL	P285	ufhybnehf	masked_system_order=S1,S3,S2
+DETAIL	P286	[hfybkbot	masked_system_order=S1,S2,S3
+
+LIMITATIONS
+1. Judgments are PRELIMINARY and MECHANICAL: no human expert has seen the pooled items.
+2. Grade 3 = original label; grade 2 = exact phrase/all query tokens in title; grade 1 = category class + query token in document fields. Grade 1 is deliberately graded, not a binary relevance guess.
+3. Partial-judgment bias: items never judged by a human are scored 0/1 by mechanical rules; query-derived labels were authored after inspecting the feed, so results describe this catalogue, not unseen user traffic.
+4. Category keyword fallback can mark generic items relevant (false positives) and can miss paraphrases (false negatives); nsic classification is a proxy, not a catalogue-wide human verdict.
+5. NDCG IDCG is computed inside the pooled candidate set, so it rewards systems whose candidates are present in the pool; it is not a full-catalogue NDCG.
+6. EXACT and BM25F have no synonyms/corrections; EAR applies constraints internally and the identical external filter removes any survivors from all three lists.
+7. No weight training, no calibration, no user history, no synthetic data: the only input is the real local feed and the two unchanged query files.
+total_wall_ms=50033 output=research/results/fair-comparison.txt

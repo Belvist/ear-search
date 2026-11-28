@@ -942,3 +942,108 @@ fn cyrillic_ddr_query_recovers_memory_by_attribute() {
     assert!(!ids.contains(&5), "software is not memory: {ids:?}");
     std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn all_public_search_apis_enforce_hard_constraints() {
+    let path = scratch("constraint-parity");
+    let make = |id: u64, memory: &str| Document {
+        id,
+        title: format!("Rack-сервер DEPO {memory}"),
+        sku: format!("SKU-{id}"),
+        description: String::new(),
+        category: "Rack-серверы".to_string(),
+        attributes: vec![
+            number("price", 1000.0, "RUB"),
+            text("vendor", "DEPO"),
+            text("product_type", "Hardware"),
+            text("Тип памяти", memory),
+        ],
+    };
+    let engine =
+        SearchEngine::open_or_build(&path, vec![make(1, "DDR4"), make(2, "DDR5")]).unwrap();
+    let query = "сервер DDR5";
+    let sets: Vec<Vec<u64>> = vec![
+        engine
+            .search(query, Context::default())
+            .into_iter()
+            .map(|h| h.doc_id)
+            .collect(),
+        engine
+            .search_diverse_ranked(query, Context::default(), 4, 1)
+            .into_iter()
+            .map(|h| h.doc_id)
+            .collect(),
+        engine
+            .search_intelligent(query, Context::default())
+            .into_iter()
+            .map(|h| h.doc_id)
+            .collect(),
+        engine
+            .search_evidence(query, Context::default(), 4)
+            .into_iter()
+            .map(|h| h.doc_id)
+            .collect(),
+    ];
+    for (index, ids) in sets.into_iter().enumerate() {
+        assert_eq!(
+            ids,
+            vec![2],
+            "api #{index} violated DDR5 constraint: {ids:?}"
+        );
+    }
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn alternatives_explain_budget_and_memory_without_relaxing_negations() {
+    let path = scratch("alternatives-reasons");
+    let make = |id: u64, title: &str, memory: &str, price: f64| Document {
+        id,
+        title: title.to_string(),
+        sku: format!("SKU-{id}"),
+        description: String::new(),
+        category: "Rack-серверы".to_string(),
+        attributes: vec![
+            number("price", price, "RUB"),
+            text("vendor", "DEPO"),
+            text("product_type", "Hardware"),
+            text("Тип памяти", memory),
+        ],
+    };
+    let engine = SearchEngine::open_or_build(
+        &path,
+        vec![
+            make(1, "Rack-сервер DEPO DDR5", "DDR5", 100_000.0),
+            make(2, "Rack-сервер DEPO DDR4", "DDR4", 120_000.0),
+            make(3, "Rack-сервер DEPO DDR5 дорогой", "DDR5", 500_000.0),
+            make(4, "Rack-сервер DEPO DDR5 без подписки", "DDR5", 110_000.0),
+        ],
+    )
+    .unwrap();
+    let memory = engine.search_with_alternatives("сервер DDR5", Context::default(), 4, 1);
+    assert_eq!(memory.exact_matches, vec![1, 3]);
+    assert!(
+        memory
+            .alternatives
+            .iter()
+            .any(|item| item.doc_id == 2 && !item.reasons.is_empty()),
+        "DDR4 alternative missing: {:?}",
+        memory.alternatives
+    );
+    let budget = engine.search_with_alternatives("сервер до 300000", Context::default(), 4, 1);
+    assert!(
+        budget
+            .alternatives
+            .iter()
+            .any(|item| item.doc_id == 3 && !item.reasons.is_empty()),
+        "over-budget alternative missing: {:?}",
+        budget.alternatives
+    );
+    let excluded = engine.search_with_alternatives("сервер не depo", Context::default(), 4, 1);
+    assert!(
+        excluded.alternatives.iter().all(|item| item.doc_id != 1),
+        "negation was relaxed: {:?}",
+        excluded.alternatives
+    );
+    std::fs::remove_file(&path).unwrap();
+}

@@ -1,0 +1,23 @@
+   Compiling ear-search v0.1.0 (<repo>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.36s
+     Running tests/query_intelligence.rs (target/debug/build/ear-search/9cce1f5329dcfc77/out/query_intelligence-9cce1f5329dcfc77)
+
+running 1 test
+test alternatives_explain_budget_and_memory_without_relaxing_negations ... FAILED
+
+failures:
+
+---- alternatives_explain_budget_and_memory_without_relaxing_negations stdout ----
+
+thread 'alternatives_explain_budget_and_memory_without_relaxing_negations' (48827369) panicked at tests/query_intelligence.rs:1025:5:
+DDR4 alternative missing: []
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    alternatives_explain_budget_and_memory_without_relaxing_negations
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 32 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `--test query_intelligence`
+EXIT=101

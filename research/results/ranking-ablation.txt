@@ -1,0 +1,181 @@
+EAR SEARCH — FINAL RANKING ABLATION (expert labels, NOT training)
+labels_source=EXPERT-AUTHORED; training_on_this_set=NO; weight_calibration=NO
+date_utc=2026-11-28T01:15:31Z
+base_commit=0f73def1
+arch=aarch64 os=macos
+dataset=datasets/expert-queries.jsonl
+queries=115
+dataset_sha256=d5f0c313101e4c93afdf2222bc7f5de22366a9fa62305b98c7d505f161e270f6
+feed=<feed>
+feed_sha256=27eaec9e77942c61d58b3c04dcaa8991c707dc0fcb64a6442a7408d9908cb148
+timing_ms: import=2595 build=15670 three_measured_variants_total=158106
+manifest_match=true unresolved_label_skus=0
+
+VARIANTS
+V1_BM25F_MANDATORY_FILTERS	engine.index().search_bm25f(tokenize(query)) -> document_satisfies(extract_constraints(query)) -> group diversity 1
+V2_BM25F_INTENT_AWARE	engine.compile(query) -> engine.search_compiled(...,50) -> group diversity 1; no evidence rerank
+V3_BM25F_EVIDENCE_V2	V1 candidate pool reranked by evidence_features_v2: real BM25F, real correction cost, full query coverage, field weights, purpose, hard gates; group diversity 1
+V4_EVIDENCE_PLUS_PAIRWISE_RANKER	NOT RUN — no trained PairwiseRanker weights exist in the repo; training on these 115 expert labels is forbidden; PairwiseRanker::new() only carries baseline RankingWeights and would duplicate V3
+
+METRICS (same labels and same metric code for every variant)
+variant	P@4	NDCG@10	ZRR	violating_items(top10)
+V1_BM25F_MANDATORY_FILTERS	0.2065	0.3662	0.1043	0
+V2_BM25F_INTENT_AWARE	0.2087	0.3572	0.1913	20
+V3_BM25F_EVIDENCE_V2	0.2174	0.3625	0.1043	0
+
+BEST BY MEASUREMENT (P@4 then NDCG@10)
+V3_BM25F_EVIDENCE_V2
+selection_note=best_by_P@4=V3_BM25F_EVIDENCE_V2; best_by_NDCG@10=V1_BM25F_MANDATORY_FILTERS; P@4 gap V2-V1=0.0022 (about one relevant hit across 115 queries); no significance test, 115 queries only
+
+PER QUERY
+Q	001	серверы	V1(p4=0.500,n10=0.628,hits=10)	V2(p4=0.000,n10=0.000,hits=9)	V3(p4=0.750,n10=0.922,hits=10)
+Q	002	сервак депо	V1(p4=0.000,n10=0.000,hits=0)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.000,hits=0)
+Q	003	серверр	V1(p4=0.000,n10=0.000,hits=0)	V2(p4=0.000,n10=0.000,hits=8)	V3(p4=0.000,n10=0.000,hits=0)
+Q	004	serwer	V1(p4=0.000,n10=0.000,hits=0)	V2(p4=0.000,n10=0.136,hits=10)	V3(p4=0.000,n10=0.000,hits=0)
+Q	005	rack сервер supermicro	V1(p4=0.500,n10=1.000,hits=10)	V2(p4=0.500,n10=1.000,hits=2)	V3(p4=0.500,n10=1.000,hits=10)
+Q	006	сервер depo storm	V1(p4=0.750,n10=1.000,hits=10)	V2(p4=0.750,n10=1.000,hits=5)	V3(p4=0.750,n10=1.000,hits=10)
+Q	007	сервер inferit	V1(p4=0.750,n10=0.905,hits=10)	V2(p4=0.750,n10=0.905,hits=7)	V3(p4=0.750,n10=0.905,hits=10)
+Q	008	supermicro 621p	V1(p4=0.500,n10=1.000,hits=2)	V2(p4=0.500,n10=1.000,hits=2)	V3(p4=0.500,n10=1.000,hits=2)
+Q	009	supermicro SYS-621P-TRT	V1(p4=0.250,n10=1.000,hits=1)	V2(p4=0.250,n10=1.000,hits=1)	V3(p4=0.250,n10=1.000,hits=1)
+Q	010	sys 621p tr	V1(p4=0.500,n10=1.000,hits=2)	V2(p4=0.250,n10=0.613,hits=1)	V3(p4=0.500,n10=1.000,hits=2)
+Q	011	сервер до 1100000	V1(p4=0.000,n10=0.252,hits=10)	V2(p4=0.250,n10=0.168,hits=10)	V3(p4=0.750,n10=0.905,hits=10)
+Q	012	сервер без DEPO	V1(p4=0.000,n10=0.113,hits=10)	V2(p4=0.000,n10=0.290,hits=10)	V3(p4=0.750,n10=0.983,hits=10)
+Q	013	серверная платформа asus	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.000,hits=10)
+Q	014	шасси supermicro 2u	V1(p4=0.750,n10=1.000,hits=10)	V2(p4=0.750,n10=1.000,hits=7)	V3(p4=0.750,n10=1.000,hits=10)
+Q	015	микросервер depo	V1(p4=0.250,n10=1.000,hits=10)	V2(p4=0.250,n10=1.000,hits=1)	V3(p4=0.000,n10=0.315,hits=10)
+Q	016	стойка серверная 42u	V1(p4=0.250,n10=1.000,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.250,n10=1.000,hits=10)
+Q	017	серверное железо	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.000,hits=10)
+Q	018	комплектующие для сервера	V1(p4=0.000,n10=0.123,hits=10)	V2(p4=0.000,n10=0.000,hits=10)	V3(p4=0.250,n10=0.246,hits=10)
+Q	019	вентилятор для сервера	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=10)	V3(p4=0.000,n10=0.000,hits=10)
+Q	020	серверные опции dell	V1(p4=1.000,n10=1.000,hits=10)	V2(p4=1.000,n10=1.000,hits=4)	V3(p4=1.000,n10=1.000,hits=10)
+Q	021	supermicro шасси 4u	V1(p4=0.500,n10=0.920,hits=10)	V2(p4=0.500,n10=0.920,hits=4)	V3(p4=0.500,n10=0.920,hits=10)
+Q	022	оперативная память	V1(p4=0.250,n10=0.339,hits=10)	V2(p4=0.250,n10=0.339,hits=10)	V3(p4=0.250,n10=0.339,hits=10)
+Q	023	оперативка кингстон	V1(p4=0.000,n10=0.000,hits=0)	V2(p4=0.250,n10=0.636,hits=10)	V3(p4=0.000,n10=0.000,hits=0)
+Q	024	gfvznm	V1(p4=0.000,n10=0.000,hits=0)	V2(p4=0.250,n10=0.469,hits=10)	V3(p4=0.000,n10=0.000,hits=0)
+Q	025	память кингстон ddr4	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.250,n10=0.807,hits=10)	V3(p4=0.250,n10=0.613,hits=10)
+Q	026	ddr5 16gb	V1(p4=0.000,n10=0.292,hits=10)	V2(p4=0.000,n10=0.292,hits=10)	V3(p4=0.000,n10=0.292,hits=10)
+Q	027	kingston fury 32gb	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=1)	V3(p4=0.000,n10=0.000,hits=10)
+Q	028	KVR32N22D8/16	V1(p4=0.250,n10=1.000,hits=1)	V2(p4=0.250,n10=1.000,hits=10)	V3(p4=0.250,n10=1.000,hits=1)
+Q	029	память до 5000	V1(p4=0.250,n10=0.441,hits=10)	V2(p4=0.250,n10=0.441,hits=10)	V3(p4=0.500,n10=0.553,hits=10)
+Q	030	оперативка для ноутбука ddr4	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.333,hits=10)
+Q	031	память ddr3 8gb	V1(p4=0.500,n10=0.531,hits=4)	V2(p4=0.500,n10=0.531,hits=3)	V3(p4=0.500,n10=0.531,hits=4)
+Q	032	патриот ддр4 32	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.000,hits=10)
+Q	033	оперативная память без kingston	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=10)	V3(p4=0.000,n10=0.000,hits=10)
+Q	034	оперативка для сервера	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=10)	V3(p4=0.000,n10=0.000,hits=10)
+Q	035	серверная память ddr5 64gb	V1(p4=0.750,n10=0.905,hits=8)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.750,n10=0.962,hits=8)
+Q	036	ноутбук	V1(p4=0.000,n10=0.113,hits=10)	V2(p4=0.000,n10=0.000,hits=10)	V3(p4=0.000,n10=0.229,hits=10)
+Q	037	ноутбук леново	V1(p4=0.000,n10=0.113,hits=10)	V2(p4=1.000,n10=0.869,hits=10)	V3(p4=1.000,n10=0.869,hits=10)
+Q	038	ноутбук thinkbook	V1(p4=0.500,n10=0.637,hits=10)	V2(p4=0.500,n10=0.637,hits=9)	V3(p4=0.500,n10=0.637,hits=10)
+Q	039	ноутбук asus	V1(p4=1.000,n10=0.869,hits=10)	V2(p4=1.000,n10=0.869,hits=8)	V3(p4=1.000,n10=0.869,hits=10)
+Q	040	yjene,er	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.000,hits=10)
+Q	041	ноут	V1(p4=0.000,n10=0.000,hits=0)	V2(p4=0.000,n10=0.000,hits=10)	V3(p4=0.000,n10=0.000,hits=0)
+Q	042	ноутбук core i5	V1(p4=0.750,n10=0.733,hits=10)	V2(p4=0.750,n10=0.733,hits=5)	V3(p4=0.750,n10=0.733,hits=10)
+Q	043	ноутбук до 100000	V1(p4=0.500,n10=0.686,hits=10)	V2(p4=0.000,n10=0.000,hits=10)	V3(p4=0.500,n10=0.686,hits=10)
+Q	044	ноутбук без asus	V1(p4=0.250,n10=0.308,hits=10)	V2(p4=0.000,n10=0.123,hits=10)	V3(p4=0.250,n10=0.308,hits=10)
+Q	045	8Z4M8AV	V1(p4=0.250,n10=1.000,hits=1)	V2(p4=0.250,n10=1.000,hits=1)	V3(p4=0.250,n10=1.000,hits=1)
+Q	046	hp probook 440	V1(p4=0.500,n10=1.000,hits=10)	V2(p4=0.500,n10=1.000,hits=2)	V3(p4=0.000,n10=0.000,hits=10)
+Q	047	ноутбук асер аспайр	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.500,n10=0.765,hits=10)
+Q	048	ноутбук ryzen 7	V1(p4=0.750,n10=0.905,hits=10)	V2(p4=1.000,n10=1.000,hits=4)	V3(p4=0.750,n10=0.905,hits=10)
+Q	049	коммутатор	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=10)	V3(p4=0.000,n10=0.000,hits=10)
+Q	050	коммутатор tp-link	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=10)	V3(p4=0.000,n10=0.000,hits=10)
+Q	051	rjvvenfnjh	V1(p4=0.000,n10=0.000,hits=0)	V2(p4=0.000,n10=0.000,hits=10)	V3(p4=0.000,n10=0.000,hits=0)
+Q	052	tp link гигабитный коммутатор	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.000,hits=10)
+Q	053	TL-SF1005D	V1(p4=0.250,n10=1.000,hits=1)	V2(p4=0.250,n10=1.000,hits=10)	V3(p4=0.250,n10=1.000,hits=1)
+Q	054	wifi роутер	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.000,hits=10)
+Q	055	микротик роутер	V1(p4=0.500,n10=0.637,hits=10)	V2(p4=0.500,n10=0.754,hits=10)	V3(p4=0.500,n10=0.754,hits=10)
+Q	056	hjenth	V1(p4=0.000,n10=0.000,hits=0)	V2(p4=0.250,n10=0.469,hits=10)	V3(p4=0.000,n10=0.000,hits=0)
+Q	057	роутер до 2000	V1(p4=0.250,n10=0.588,hits=10)	V2(p4=0.250,n10=0.588,hits=8)	V3(p4=0.250,n10=0.588,hits=10)
+Q	058	точка доступа tp-link	V1(p4=0.750,n10=0.830,hits=10)	V2(p4=0.750,n10=0.830,hits=10)	V3(p4=0.750,n10=0.830,hits=10)
+Q	059	коммутатор без d-link	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=10)	V3(p4=0.000,n10=0.000,hits=10)
+Q	060	сетевая карта 10g	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=5)	V3(p4=0.000,n10=0.000,hits=10)
+Q	061	межсетевой экран	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=10)	V3(p4=0.000,n10=0.000,hits=10)
+Q	062	точки доступа вайфай	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.000,hits=10)
+Q	063	антивирус	V1(p4=0.000,n10=0.000,hits=6)	V2(p4=0.000,n10=0.000,hits=5)	V3(p4=0.000,n10=0.000,hits=6)
+Q	064	антивирус касперского	V1(p4=0.000,n10=0.000,hits=6)	V2(p4=0.000,n10=0.000,hits=1)	V3(p4=0.000,n10=0.000,hits=6)
+Q	065	fynbdbhec	V1(p4=0.000,n10=0.000,hits=0)	V2(p4=0.000,n10=0.000,hits=6)	V3(p4=0.000,n10=0.000,hits=0)
+Q	066	антивирус для дома	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.136,hits=10)
+Q	067	dr.web katana	V1(p4=0.250,n10=0.469,hits=10)	V2(p4=0.250,n10=0.469,hits=1)	V3(p4=0.000,n10=0.000,hits=10)
+Q	068	Kaspersky Endpoint Security	V1(p4=0.250,n10=0.246,hits=10)	V2(p4=0.250,n10=0.246,hits=2)	V3(p4=0.000,n10=0.000,hits=10)
+Q	069	антивирус до 2000	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=2)	V3(p4=0.000,n10=0.000,hits=10)
+Q	070	антивирус без dr.web	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=4)	V3(p4=0.000,n10=0.000,hits=10)
+Q	071	касперски ендпоинт	V1(p4=0.000,n10=0.000,hits=0)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.000,hits=0)
+Q	072	KL4867RAKFS	V1(p4=0.250,n10=1.000,hits=1)	V2(p4=0.250,n10=1.000,hits=2)	V3(p4=0.250,n10=1.000,hits=1)
+Q	073	антивирус для малого бизнеса	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=4)	V3(p4=0.000,n10=0.000,hits=10)
+Q	074	касперски	V1(p4=0.000,n10=0.000,hits=0)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.000,hits=0)
+Q	075	антивирусная защита для сервера	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.000,hits=10)
+Q	076	1с	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=3)	V3(p4=0.000,n10=0.000,hits=10)
+Q	077	1с управление автотранспортом	V1(p4=0.250,n10=0.390,hits=10)	V2(p4=0.250,n10=0.390,hits=2)	V3(p4=0.250,n10=0.390,hits=10)
+Q	078	1с usb лицензия	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.250,n10=0.469,hits=1)	V3(p4=0.250,n10=0.469,hits=10)
+Q	079	1с на 10 рабочих мест	V1(p4=0.250,n10=0.613,hits=10)	V2(p4=0.250,n10=0.613,hits=1)	V3(p4=0.250,n10=0.613,hits=10)
+Q	080	1с битрикс	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=4)	V3(p4=0.000,n10=0.000,hits=10)
+Q	081	1s управление автотранспортом	V1(p4=0.250,n10=0.613,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.250,n10=0.613,hits=10)
+Q	082	1с транспорт	V1(p4=0.250,n10=0.296,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.250,n10=0.235,hits=10)
+Q	083	лицензия 1с на 1 рабочее место	V1(p4=0.250,n10=0.613,hits=10)	V2(p4=0.250,n10=0.613,hits=1)	V3(p4=0.250,n10=0.613,hits=10)
+Q	084	windows 11 pro	V1(p4=0.250,n10=1.000,hits=10)	V2(p4=0.250,n10=0.631,hits=10)	V3(p4=0.250,n10=1.000,hits=10)
+Q	085	windows 11 home	V1(p4=0.250,n10=1.000,hits=10)	V2(p4=0.250,n10=1.000,hits=7)	V3(p4=0.250,n10=1.000,hits=10)
+Q	086	wins 11	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.000,hits=10)
+Q	087	office 2024	V1(p4=0.500,n10=0.918,hits=10)	V2(p4=0.750,n10=0.983,hits=6)	V3(p4=0.500,n10=0.637,hits=10)
+Q	088	microsoft 365 для бизнеса	V1(p4=0.000,n10=0.145,hits=10)	V2(p4=0.000,n10=0.000,hits=5)	V3(p4=0.000,n10=0.000,hits=10)
+Q	089	office до 50000	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=10)	V3(p4=0.500,n10=0.498,hits=10)
+Q	090	mc office 2024	V1(p4=0.000,n10=0.423,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.500,n10=1.000,hits=10)
+Q	091	финридер	V1(p4=0.000,n10=0.000,hits=0)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.000,hits=0)
+Q	092	finereader 15	V1(p4=0.500,n10=0.765,hits=10)	V2(p4=0.500,n10=0.765,hits=2)	V3(p4=0.000,n10=0.000,hits=10)
+Q	093	по для резервного копирования	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=1)	V3(p4=0.000,n10=0.000,hits=10)
+Q	094	кибер бекап	V1(p4=0.000,n10=0.000,hits=9)	V2(p4=0.000,n10=0.000,hits=1)	V3(p4=0.500,n10=0.363,hits=9)
+Q	095	handy backup	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=2)	V3(p4=0.000,n10=0.000,hits=10)
+Q	096	резервная копия сервера	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=0)	V3(p4=0.000,n10=0.000,hits=10)
+Q	097	роса виртуализация	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=2)	V3(p4=0.000,n10=0.000,hits=10)
+Q	098	аналог вмware	V1(p4=0.000,n10=0.000,hits=4)	V2(p4=0.000,n10=0.000,hits=6)	V3(p4=0.000,n10=0.000,hits=4)
+Q	099	ред софт	V1(p4=0.250,n10=0.469,hits=10)	V2(p4=0.250,n10=0.469,hits=3)	V3(p4=0.250,n10=0.469,hits=10)
+Q	100	по для sql server	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=7)	V3(p4=0.000,n10=0.000,hits=10)
+Q	101	ssd 1tb	V1(p4=0.250,n10=0.168,hits=10)	V2(p4=0.250,n10=0.168,hits=10)	V3(p4=0.000,n10=0.151,hits=10)
+Q	102	кингстон a400	V1(p4=0.500,n10=0.531,hits=4)	V2(p4=0.500,n10=0.765,hits=3)	V3(p4=0.500,n10=0.765,hits=4)
+Q	103	nvme m.2	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.281,hits=10)	V3(p4=0.500,n10=0.363,hits=10)
+Q	104	ssd до 5000	V1(p4=0.000,n10=0.341,hits=10)	V2(p4=0.500,n10=0.552,hits=10)	V3(p4=0.000,n10=0.438,hits=10)
+Q	105	процессор xeon gold	V1(p4=1.000,n10=1.000,hits=10)	V2(p4=1.000,n10=1.000,hits=10)	V3(p4=1.000,n10=1.000,hits=10)
+Q	106	epyc 9654	V1(p4=0.250,n10=1.000,hits=10)	V2(p4=0.250,n10=1.000,hits=1)	V3(p4=0.000,n10=0.356,hits=10)
+Q	107	core i5 13400	V1(p4=0.250,n10=1.000,hits=10)	V2(p4=0.250,n10=1.000,hits=1)	V3(p4=0.000,n10=0.000,hits=10)
+Q	108	cpu amd ryzen 5	V1(p4=0.250,n10=0.235,hits=10)	V2(p4=0.000,n10=0.000,hits=2)	V3(p4=0.000,n10=0.148,hits=10)
+Q	109	intel xeon	V1(p4=0.750,n10=0.956,hits=10)	V2(p4=0.750,n10=0.956,hits=10)	V3(p4=0.000,n10=0.269,hits=10)
+Q	110	amd ryzen	V1(p4=0.500,n10=0.414,hits=10)	V2(p4=0.500,n10=0.414,hits=10)	V3(p4=0.250,n10=0.291,hits=10)
+Q	111	ибп apc 2200	V1(p4=0.500,n10=0.414,hits=10)	V2(p4=0.500,n10=0.565,hits=6)	V3(p4=0.000,n10=0.369,hits=10)
+Q	112	ups 1500va	V1(p4=0.250,n10=1.000,hits=10)	V2(p4=0.250,n10=1.000,hits=1)	V3(p4=0.250,n10=0.500,hits=10)
+Q	113	ippon ибп	V1(p4=0.000,n10=0.000,hits=10)	V2(p4=0.000,n10=0.000,hits=10)	V3(p4=0.000,n10=0.000,hits=10)
+Q	114	монитор aoc 27	V1(p4=0.500,n10=0.920,hits=10)	V2(p4=0.500,n10=0.920,hits=10)	V3(p4=0.000,n10=0.000,hits=10)
+Q	115	монитор до 15000	V1(p4=0.250,n10=0.307,hits=10)	V2(p4=0.250,n10=0.387,hits=10)	V3(p4=0.000,n10=0.000,hits=10)
+
+DATA NEEDED FROM OWNER (not available in this scope)
+1. Per-document diversity score from search_diverse_ranked (group_id counts): EvidenceInputs.diversity is 1.0 here; group diversity is applied after scoring.
+2. Indexed normalization (normalize_with_index + CorrectionIndex) and compiler cost per candidate: this harness uses normalize_with(dictionary) and min QueryInterpretation.cost, both public.
+3. Trained PairwiseRanker weights from a separate training set to run V4 honestly.
+
+LIMITATIONS
+1. Expert labels are partial judgments; unlabelled relevant documents count as non-relevant.
+2. The feed is local and is not copied or committed; only its SHA-256 is recorded.
+3. V1 and V3 share the BM25F candidate pool; V2 uses a different (intent-aware) retrieval path. Differences are configuration differences, not isolated feature effects.
+4. V3 uses baseline RankingWeights (no training, no calibration on this set).
+5. Constraint violations are counted with extract_constraints from the raw query; V1 filters on all of them, V2 relies on the compiled AST.
+
+RED/GREEN EVIDENCE (baseline copy at 0f73def1; each RED patch reverted immediately)
+green_command=cargo test --test evidence_v2
+green_exit=0 (8 passed)
+1) all query words count
+   red_patch=significant_terms() replaced by query_tokens(intent) only
+   red_command=cargo test --test evidence_v2 all_significant_query_words_are_counted -- --exact
+   red_exit=101
+2) BM25F actually used
+   red_patch=V2 bm25f field forced to 0.0
+   red_command=cargo test --test evidence_v2 bm25f_score_from_retrieval_is_used -- --exact
+   red_exit=101
+3) real language correction cost
+   red_patch=V2 correction_cost forced to legacy CORRECTION_COST constant
+   red_command=cargo test --test evidence_v2 real_language_correction_cost_varies -- --exact
+   red_exit=101
+4) description weaker than title/SKU
+   red_patch=COVERAGE_WEIGHTS set to [0.05,0.20,0.15,0.15,0.45]
+   red_command=cargo test --test evidence_v2 description_matches_weigh_less_than_title_and_sku -- --exact
+   red_exit=101
+5) relation attributes do not prove relevance
+   red_patch=RELATION_ATTRIBUTES no longer excluded from attribute_terms()
+   red_command=cargo test --test evidence_v2 arbitrary_relation_attributes_do_not_prove_relevance -- --exact
+   red_exit=101
