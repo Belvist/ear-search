@@ -12,6 +12,8 @@ const EMPTY_AGENT_ALTERNATIVES = 'Точных совпадений нет — �
 
 const ui = {
   shell: document.getElementById('shell'),
+  brandLabel: document.getElementById('brand-label'),
+  quickQueries: document.getElementById('quick-queries'),
   form: document.getElementById('search-form'),
   input: document.getElementById('q'),
   clear: document.getElementById('clear-q'),
@@ -24,6 +26,8 @@ const ui = {
   retry: document.getElementById('retry'),
   loading: document.getElementById('loading'),
   empty: document.getElementById('empty'),
+  emptyText: document.getElementById('empty-text'),
+  emptyHint: document.getElementById('empty-hint'),
   filters: document.getElementById('filters'),
   filtersToggle: document.getElementById('filters-toggle'),
   resetFilters: document.getElementById('reset-filters'),
@@ -247,9 +251,11 @@ function fillImage(box, imageUrl, title) {
   box.appendChild(img);
 }
 
-function card(hit, query) {
+function card(hit, query, index = 0) {
   const article = el('article', 'product-item');
   article.dataset.docId = hit.doc_id;
+  // CSS-only stagger: the render stays atomic and no timer can outlive it.
+  article.style.animationDelay = (Math.min(index, 7) * 16) + 'ms';
 
   const picture = el('button', 'product-image');
   picture.type = 'button';
@@ -323,6 +329,48 @@ function populateFacets(facets) {
   fill(ui.type, facets && facets.types, 'Все типы');
 }
 
+// Chips are made only from facet values the API actually returned. No query
+// example, product name or price is stored in this file.
+function renderQuickQueries(facets) {
+  if (!facets) return;
+  const values = [];
+  const add = (value) => {
+    const text = typeof value === 'string' ? value.trim() : '';
+    if (!text || values.length >= 6) return;
+    if (values.some((v) => v.toLowerCase() === text.toLowerCase())) return;
+    values.push(text);
+  };
+  const types = Array.isArray(facets.types) ? facets.types : [];
+  const brands = Array.isArray(facets.brands) ? facets.brands : [];
+  for (const value of types.slice(0, 3)) add(value);
+  for (const value of brands.slice(0, 3)) add(value);
+  if (!values.length) {
+    ui.quickQueries.hidden = true;
+    ui.quickQueries.replaceChildren();
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  for (const value of values) {
+    const chip = el('button', 'quick-chip', value);
+    chip.type = 'button';
+    chip.addEventListener('click', () => applyQuickQuery(value));
+    fragment.appendChild(chip);
+  }
+  ui.quickQueries.replaceChildren(fragment);
+  ui.quickQueries.hidden = false;
+}
+
+function applyQuickQuery(value) {
+  ui.input.value = value;
+  ui.clear.hidden = false;
+  hideSuggestions();
+  clearTimeout(state.searchTimer);
+  clearTimeout(state.suggestTimer);
+  clearTimeout(state.filterTimer);
+  performSearch(false);
+  ui.input.focus();
+}
+
 function renderExplanation(explanation) {
   const items = explanation && Array.isArray(explanation.items) ? explanation.items : [];
   if (!items.length) {
@@ -356,12 +404,13 @@ function render(data, query, partial) {
 
   const hits = Array.isArray(data.hits) ? data.hits : [];
   const fragment = document.createDocumentFragment();
-  for (const hit of hits) fragment.appendChild(card(hit, query));
+  for (let i = 0; i < hits.length; i += 1) fragment.appendChild(card(hits[i], query, i));
   // One atomic swap: the grid is never emptied while a newer request runs.
   ui.results.replaceChildren(fragment);
   state.hasResults = hits.length > 0;
   ui.empty.hidden = !query || hits.length > 0;
-  ui.empty.textContent = EMPTY_TEXT;
+  ui.emptyText.textContent = EMPTY_TEXT;
+  ui.emptyHint.hidden = false;
   ui.error.hidden = true;
 
   if (query && hits.length) {
@@ -373,6 +422,7 @@ function render(data, query, partial) {
   }
   renderExplanation(data.explanation);
   populateFacets(data.facets);
+  renderQuickQueries(data.facets);
   if (!partial) syncUrl(query);
 }
 
@@ -670,10 +720,11 @@ function renderAgent(data, query, partial) {
 
   // Products always use the same renderer and the same grid as /search.
   const grid = document.createDocumentFragment();
-  for (const hit of products) grid.appendChild(card(hit, query));
+  for (let i = 0; i < products.length; i += 1) grid.appendChild(card(products[i], query, i));
   ui.results.replaceChildren(grid);
   state.hasResults = products.length > 0;
   ui.empty.hidden = !query || products.length > 0;
+  ui.emptyHint.hidden = true;
   ui.error.hidden = true;
   renderExplanation(null);
 
@@ -693,9 +744,11 @@ function renderAgent(data, query, partial) {
         const suffix = group.count > 1
           ? ` · ${group.count} ${plural(group.count, 'попытка', 'попытки', 'попыток')}`
           : '';
-        item.appendChild(el('span', 'agent-step-title', group.title + suffix));
+        const body = el('div', 'agent-step-body');
+        body.appendChild(el('span', 'agent-step-title', group.title + suffix));
         const detail = stepSummary(group.best);
-        if (detail) item.appendChild(el('span', 'agent-step-detail', detail));
+        if (detail) body.appendChild(el('span', 'agent-step-detail', detail));
+        item.appendChild(body);
         list.appendChild(item);
       }
       panel.appendChild(list);
@@ -748,7 +801,7 @@ function renderAgent(data, query, partial) {
     }
   }
 
-  ui.empty.textContent = !unavailable && products.length === 0 && shownAlternatives > 0
+  ui.emptyText.textContent = !unavailable && products.length === 0 && shownAlternatives > 0
     ? EMPTY_AGENT_ALTERNATIVES
     : EMPTY_TEXT;
 
@@ -771,7 +824,10 @@ function renderAgent(data, query, partial) {
     setMeta(unavailable ? 'Результаты не загружены.' : 'Введите запрос для EAR Agent.');
   }
 
-  if (data && data.facets) populateFacets(data.facets);
+  if (data && data.facets) {
+    populateFacets(data.facets);
+    renderQuickQueries(data.facets);
+  }
   if (!partial) syncUrl(query);
 }
 
@@ -792,6 +848,7 @@ function setMode(mode) {
   const agent = mode === 'agent';
 
   ui.shell.classList.toggle('agent-mode', agent);
+  ui.brandLabel.textContent = agent ? 'EAR / AGENT' : 'EAR / SEARCH';
   ui.modeSearch.classList.toggle('active', !agent);
   ui.modeAgent.classList.toggle('active', agent);
   ui.modeSearch.setAttribute('aria-pressed', agent ? 'false' : 'true');

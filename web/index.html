@@ -10,6 +10,10 @@
 </head>
 <body>
   <main id="shell" class="shell">
+    <div id="brand-mark" class="brand-mark" aria-hidden="true">
+      <span class="brand-dot"></span><span id="brand-label" class="brand-label">EAR / SEARCH</span>
+    </div>
+
     <form id="search-form" class="search" role="search" autocomplete="off">
       <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="10.8" cy="10.8" r="6.4"></circle>
@@ -30,6 +34,8 @@
       <button id="mode-search" class="mode-button active" type="button" aria-pressed="true">Поиск</button>
       <button id="mode-agent" class="mode-button" type="button" aria-pressed="false">EAR Agent</button>
     </div>
+
+    <div id="quick-queries" class="quick-queries" role="group" aria-label="Частые запросы" hidden></div>
 
     <div id="suggestions" class="suggestions" role="listbox" aria-label="Подсказки" hidden></div>
 
@@ -91,7 +97,10 @@
     <div id="loading" class="loading" hidden>Ищем…</div>
 
     <section id="results" class="grid" aria-label="Результаты поиска"></section>
-    <div id="empty" class="empty" hidden>Ничего не найдено. Попробуйте изменить запрос.</div>
+    <div id="empty" class="empty" hidden>
+      <span id="empty-text">Ничего не найдено. Попробуйте изменить запрос.</span>
+      <span id="empty-hint" class="empty-hint">Проверьте раскладку или попробуйте более короткий запрос.</span>
+    </div>
   </main>
 
   <div id="product-modal" class="modal" hidden>
